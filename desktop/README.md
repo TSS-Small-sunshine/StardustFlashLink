@@ -4,11 +4,11 @@
 > （Windows / Linux AMD64·ARMv8·ARMv7 / macOS Intel·Apple Silicon），
 > 并且**不依赖浏览器** —— GUI 外壳在 M2 接到这个核心上。
 
-## 现在的状态（M4 收尾 · preview.7，2026-11-22）
+## 现在的状态（OOBE 引导 · preview.8，2026-12-01）
 
 | 项 | 值 |
 | --- | --- |
-| 单元测试 | **342 项全绿**（核心 276 + 可执行 30 + 界面 36；另有 1 项文档测试）—— Windows 实测；Unix 平台多 1 项文件权限测试（343）✓ |
+| 单元测试 | **344 项全绿**（核心 276 + 可执行 30 + 界面 38；另有 1 项文档测试）—— Windows 实测；Unix 平台多 1 项文件权限测试（345）✓ |
 | headless 可执行 | **0.32 MB**（preview.4 CI 实测；每版由 CI「体积报告」打印 ✓） |
 | Slint GUI | **7.83 MB**（preview.4 CI 实测，Windows x86_64；零 WebView，真机可启动 ✓） |
 | 依赖 | 核心只 2 个（`serde`/`serde_json`）；GUI 另加 Slint（软件渲染器 ✓） |

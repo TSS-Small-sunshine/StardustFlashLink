@@ -1,4 +1,4 @@
-import { Theme, Card, SectionTitle, Chip, StatStrip, StatCell, TerminalCard, PillButton } from "theme.slint";
+import { Theme, Card, SectionTitle, Chip, StatStrip, StatCell, TerminalCard, PillButton, InputField } from "theme.slint";
 // 设置窗口在另一个文件里；这里**转出**它，`slint::include_modules!()` 才能一起生成 ✓
 export { SettingsWindow } from "settings.slint";
 // 主题令牌也要转出：Rust 侧要 `ui.global::<Theme>()` 切星尘风 / 深色 ✓
@@ -64,6 +64,23 @@ export component AppWindow inherits Window {
     in property <[StatCell]> daily-cells: [];
     in property <[StatCell]> diag-cells: [];
     in property <string> result-badge: "结果";
+
+    // —— v3.0 OOBE（首次运行引导，preview.8）：账号 / 密码还没配齐时的三步引导 ——
+    in property <bool> oobe-visible: false;
+    in property <int> oobe-step: 1;              // 1 = 填写 / 2 = 验证中或失败 / 3 = 完成
+    in-out property <string> oobe-account: "";
+    in-out property <string> oobe-suffix: "";    // "" / "@yd" / "@dx" / "@lt"
+    in-out property <string> oobe-password: "";
+    in-out property <string> oobe-password2: "";
+    in property <string> oobe-message: "";       // 校验 / 验证结果（Rust 拼好，界面只显示 ✓）
+    in property <string> oobe-message-kind: "info";
+    in property <bool> oobe-busy: false;
+    // 引导卡显式高度：第 1 步要放下四个字段，后两步只放结论 ✓
+    in property <length> oobe-card-height: root.oobe-step == 1 ? 500px : 320px;
+    callback oobe-submit(account: string, suffix: string, password: string, password2: string);
+    callback oobe-skip();
+    callback oobe-finish();
+
 
     callback do-check();
     callback do-selfcheck();
@@ -374,4 +391,209 @@ export component AppWindow inherits Window {
             color: Theme.text-3;
         }
     }
+
+
+    // ── v3.0 OOBE（preview.8）：装完第一次打开、账号 / 密码还没配齐时出现 ✓ ──
+    //   三步与 2.x v2.1.4.0 的 Web 版引导同构：填账号 → 保存并验证登录 → 完成。
+    //   「稍后再说」只关掉这一次（不改配置、不落「已完成」标记 ✓）—— 配好之后自然不再出现 ✓。
+    //   密码只在输入框里，界面从不回显已保存的密码 ✓（§9.4 隐私红线）。
+    //   版式用「绝对居中 + 显式高度」：Slint 的嵌套 layout alignment 在窗口根节点下
+    //   实测会把卡片推出右边界（真踩过 ✓），固定宽高反而更稳、也便于按步骤切换高度 ✓。
+    if root.oobe-visible : Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: rgba(8, 10, 24, Theme.dark ? 0.66 : 0.38);
+
+        Card {
+            x: (parent.width - 600px) / 2;
+            y: (parent.height - root.oobe-card-height) / 2;
+            width: 600px;
+            height: root.oobe-card-height;
+            content-padding: 22px;
+
+            // 标题 + 步骤点
+            HorizontalLayout {
+                spacing: Theme.gap-sm;
+                VerticalLayout {
+                    spacing: 3px;
+                    horizontal-stretch: 1;
+                    Text {
+                        text: "三步开始自动登录";
+                        font-size: 19px;
+                        font-weight: 700;
+                        color: Theme.text-strong;
+                    }
+                    Text {
+                        text: "这台电脑还没配好账号与密码 —— 填一次，之后由程序自动登录 ✓";
+                        font-size: 12px;
+                        color: Theme.text-3;
+                        wrap: word-wrap;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: center;
+                    for dot[i] in 3 : Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: i < root.oobe-step ? Theme.accent : Theme.fill;
+                    }
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.hairline; }
+            // 第 1 步：账号 / 运营商 / 两次密码
+            if root.oobe-step == 1 : VerticalLayout {
+                spacing: 6px;
+                InputField {
+                    label: "账号（学号 / 工号）";
+                    placeholder: "纯数字，例如 2023123456";
+                    hint: "只填数字，不带运营商后缀";
+                    value <=> root.oobe-account;
+                }
+                VerticalLayout {
+                    spacing: 4px;
+                    Text {
+                        text: "运营商";
+                        height: 16px;
+                        font-size: 12px;
+                        color: Theme.text-2;
+                        vertical-alignment: center;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        PillButton {
+                            text: "校园（无）";
+                            height: 32px;
+                            min-width: 0px;
+                            horizontal-stretch: 1;
+                            primary: root.oobe-suffix == "";
+                            clicked => { root.oobe-suffix = ""; }
+                        }
+                        PillButton {
+                            text: "@yd 移动";
+                            height: 32px;
+                            min-width: 0px;
+                            horizontal-stretch: 1;
+                            primary: root.oobe-suffix == "@yd";
+                            clicked => { root.oobe-suffix = "@yd"; }
+                        }
+                        PillButton {
+                            text: "@dx 电信";
+                            height: 32px;
+                            min-width: 0px;
+                            horizontal-stretch: 1;
+                            primary: root.oobe-suffix == "@dx";
+                            clicked => { root.oobe-suffix = "@dx"; }
+                        }
+                        PillButton {
+                            text: "@lt 联通";
+                            height: 32px;
+                            min-width: 0px;
+                            horizontal-stretch: 1;
+                            primary: root.oobe-suffix == "@lt";
+                            clicked => { root.oobe-suffix = "@lt"; }
+                        }
+                    }
+                    Text {
+                        text: "选错了通常提示「账号或密码错误」或「不在营业范围」";
+                        height: 16px;
+                        font-size: 11px;
+                        color: Theme.text-3;
+                    }
+                }
+                InputField {
+                    label: "账户登录密码";
+                    hint: "只写进本机 password.txt，不进配置、不上传 ✓";
+                    secret: true;
+                    value <=> root.oobe-password;
+                }
+                InputField {
+                    label: "再次输入密码";
+                    secret: true;
+                    value <=> root.oobe-password2;
+                }
+                Text {
+                    visible: root.oobe-message != "";
+                    text: root.oobe-message;
+                    font-size: 12px;
+                    color: root.oobe-message-kind == "danger" ? Theme.danger
+                        : root.oobe-message-kind == "ok" ? Theme.ok
+                        : Theme.warn;
+                    wrap: word-wrap;
+                }
+            }
+            // 第 2 步：保存 + 验证登录（失败会回到第 1 步并就地显示原因 ✓）
+            if root.oobe-step == 2 : VerticalLayout {
+                spacing: 8px;
+                Text {
+                    text: "正在保存并验证登录…（最多等 12 秒）";
+                    font-size: 14px;
+                    font-weight: 600;
+                    color: Theme.text-strong;
+                }
+                Text {
+                    text: "正在用刚填的账号试一次登录；成功后自动登录就配好了 ✓";
+                    font-size: 12px;
+                    color: Theme.text-2;
+                    wrap: word-wrap;
+                }
+            }
+
+            // 第 3 步：完成
+            if root.oobe-step == 3 : VerticalLayout {
+                spacing: 8px;
+                Text {
+                    text: "配置完成 ✓";
+                    font-size: 19px;
+                    font-weight: 700;
+                    color: Theme.ok;
+                }
+                Text {
+                    text: root.oobe-message;
+                    font-size: 12px;
+                    color: Theme.text-2;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: "以后断线会自动重连；想改账号 / 密码，点主界面「打开设置…」✓";
+                    font-size: 12px;
+                    color: Theme.text-3;
+                    wrap: word-wrap;
+                }
+            }
+
+            Rectangle { height: 1px; background: Theme.hairline; }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle { horizontal-stretch: 1; }
+                if root.oobe-step != 3 : PillButton {
+                    text: "稍后再说";
+                    height: 34px;
+                    min-width: 96px;
+                    clicked => { root.oobe-skip(); }
+                }
+                if root.oobe-step == 1 : PillButton {
+                    text: root.oobe-busy ? "验证中…" : "下一步";
+                    primary: true;
+                    height: 34px;
+                    min-width: 118px;
+                    enabled: !root.oobe-busy;
+                    clicked => {
+                        root.oobe-submit(root.oobe-account, root.oobe-suffix, root.oobe-password, root.oobe-password2);
+                    }
+                }
+                if root.oobe-step == 3 : PillButton {
+                    text: "完成";
+                    primary: true;
+                    height: 34px;
+                    min-width: 118px;
+                    clicked => { root.oobe-finish(); }
+                }
+            }
+        }
+    }
+
 }
