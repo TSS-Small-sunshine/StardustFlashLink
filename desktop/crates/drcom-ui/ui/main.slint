@@ -1,4 +1,4 @@
-import { Theme, Card, SectionTitle, Chip, StatStrip, StatCell, TerminalCard, PillButton, InputField } from "theme.slint";
+import { Theme, Card, SectionTitle, Chip, StatStrip, StatCell, TerminalCard, PillButton, InputField, SettingRow, PillTabs } from "theme.slint";
 // 设置窗口在另一个文件里；这里**转出**它，`slint::include_modules!()` 才能一起生成 ✓
 export { SettingsWindow } from "settings.slint";
 // 主题令牌也要转出：Rust 侧要 `ui.global::<Theme>()` 切星尘风 / 深色 ✓
@@ -75,8 +75,9 @@ export component AppWindow inherits Window {
     in property <string> oobe-message: "";       // 校验 / 验证结果（Rust 拼好，界面只显示 ✓）
     in property <string> oobe-message-kind: "info";
     in property <bool> oobe-busy: false;
-    // 引导卡显式高度：第 1 步要放下四个字段，后两步只放结论 ✓
-    in property <length> oobe-card-height: root.oobe-step == 1 ? 500px : 320px;
+    // 引导卡显式高度：第 1 步要放下四个字段（外加一行错误提示），后两步只放结论 ✓
+    // （540 = 字段加总 490 + 一条错误提示的余量；按字段各自写死的高度算，不靠文字测量 ✓）
+    in property <length> oobe-card-height: root.oobe-step == 1 ? 540px : 320px;
     callback oobe-submit(account: string, suffix: string, password: string, password2: string);
     callback oobe-skip();
     callback oobe-finish();
@@ -131,10 +132,10 @@ export component AppWindow inherits Window {
 
         // ── 顶栏：品牌 + 版本徽标 + 通道徽标 + 主题切换（2.x 顶栏就这一行 ✓）──
         HorizontalLayout {
-            spacing: Theme.gap-sm;
+            spacing: Theme.space-2;
             Text {
                 text: "星尘闪连";
-                font-size: 24px;
+                font-size: Theme.font-display;
                 font-weight: 700;
                 color: Theme.text-strong;
             }
@@ -144,7 +145,7 @@ export component AppWindow inherits Window {
             }
             Text {
                 text: "Dr.COM 校园网自动登录";
-                font-size: 12px;
+                font-size: Theme.font-small;
                 color: Theme.text-3;
                 vertical-alignment: center;
             }
@@ -153,9 +154,17 @@ export component AppWindow inherits Window {
                 text: root.channel-line;
                 kind: root.is-prerelease ? "warn" : "ok";
             }
-            PillButton {
-                text: Theme.dark ? "星尘风" : "深色";
-                clicked => { root.toggle-theme(); }
+            // 主题切换用两段胶囊（FlClash 的 segmented control ✓）；
+            // 主题状态仍然只有 Rust 那一处来源（照旧调 toggle-theme 回调 ✓）
+            PillTabs {
+                width: 158px;
+                options: ["星尘风", "深色"];
+                current: Theme.dark ? 1 : 0;
+                selected(i) => {
+                    if (i != (Theme.dark ? 1 : 0)) {
+                        root.toggle-theme();
+                    }
+                }
             }
         }
 
@@ -173,33 +182,40 @@ export component AppWindow inherits Window {
                 Card {
                     HorizontalLayout {
                         spacing: Theme.gap;
+                        // 状态区吃满剩余宽度 ⇒ 按钮组被推到卡片右端（视觉重心更稳 ✓）
                         VerticalLayout {
+                            horizontal-stretch: 1;
                             spacing: 3px;
                             alignment: start;
                             Text {
                                 text: "当前状态";
-                                font-size: 12px;
+                                font-size: Theme.font-small;
                                 color: Theme.text-3;
                             }
                             Text {
                                 text: root.service-line;
-                                font-size: 22px;
+                                // 状态词比上一版再大一档（24）：整张卡先看到的就是它 ✓
+                                font-size: Theme.font-display;
                                 font-weight: 700;
                                 color: Theme.text-strong;
                                 overflow: elide;
                             }
                             Text {
                                 text: root.background-line;
-                                font-size: 12px;
+                                font-size: Theme.font-small;
                                 color: Theme.text-2;
                                 wrap: word-wrap;
+                                min-width: 0px;
                             }
                         }
+                        // 主按钮比次按钮高一档（44 vs 40）+ 实心主色，一眼就是「该点这个」✓
                         HorizontalLayout {
-                            spacing: 8px;
+                            spacing: Theme.space-1;
+                            alignment: center;
                             PillButton {
                                 text: root.busy ? "检查中…" : "立即检查";
                                 primary: true;
+                                height: 44px;
                                 enabled: !root.busy;
                                 clicked => { root.do-check(); }
                             }
@@ -222,16 +238,16 @@ export component AppWindow inherits Window {
                     // 检查中按钮禁用并显示「检查中…」（防连点 ✓，其余按钮不受影响 ✓）
                     Rectangle { height: 1px; background: Theme.hairline; }
                     HorizontalLayout {
-                        spacing: Theme.gap-sm;
+                        spacing: Theme.space-1;
                         Text {
                             text: "更新";
-                            font-size: 12px;
+                            font-size: Theme.font-small;
                             color: Theme.text-3;
                             vertical-alignment: center;
                         }
                         Text {
                             text: root.update-line;
-                            font-size: 12px;
+                            font-size: Theme.font-small;
                             color: root.update-kind == "ok" ? Theme.ok
                                 : root.update-kind == "danger" ? Theme.danger
                                 : root.update-kind == "warn" ? Theme.warn
@@ -259,13 +275,13 @@ export component AppWindow inherits Window {
                     // —— M4 收尾：版本回滚（备份 = 安装目录/backup/<版本>/ ✓）——
                     // 有备份才出现（不留死按钮 ✓）；点版本只进入确认态，再点「确认回滚」才动盘 ✓
                     if root.rollback-available : VerticalLayout {
-                        spacing: 6px;
+                        spacing: Theme.space-1;
                         Rectangle { height: 1px; background: Theme.hairline; }
                         HorizontalLayout {
-                            spacing: Theme.gap-sm;
+                            spacing: Theme.space-1;
                             Text {
                                 text: "回滚";
-                                font-size: 12px;
+                                font-size: Theme.font-small;
                                 color: Theme.text-3;
                                 vertical-alignment: center;
                             }
@@ -273,7 +289,7 @@ export component AppWindow inherits Window {
                                 text: root.rollback-pending != ""
                                     ? "确认回滚到 " + root.rollback-pending + " ？会立即重启程序"
                                     : root.rollback-line;
-                                font-size: 12px;
+                                font-size: Theme.font-small;
                                 color: root.rollback-pending != "" ? Theme.warn : Theme.text-2;
                                 wrap: word-wrap;
                                 horizontal-stretch: 1;
@@ -281,7 +297,7 @@ export component AppWindow inherits Window {
                                 vertical-alignment: center;
                             }
                             if root.rollback-pending != "" : HorizontalLayout {
-                                spacing: 8px;
+                                spacing: Theme.space-1;
                                 PillButton {
                                     text: root.rollback-busy ? "回滚中…" : "确认回滚";
                                     enabled: !root.rollback-busy;
@@ -297,10 +313,10 @@ export component AppWindow inherits Window {
                         if root.rollback-pending == "" : VerticalLayout {
                             spacing: 4px;
                             for entry in root.rollback-entries : HorizontalLayout {
-                                spacing: 8px;
+                                spacing: Theme.space-1;
                                 Text {
                                     text: entry.label;
-                                    font-size: 11px;
+                                    font-size: Theme.font-tiny;
                                     color: Theme.text-2;
                                     horizontal-stretch: 1;
                                     overflow: elide;
@@ -325,44 +341,41 @@ export component AppWindow inherits Window {
             Card {
                 preferred-width: 380px;
                 min-width: 320px;
-                content-padding: 18px;
+                content-padding: Theme.pad;
 
                 Text {
                     text: "账户与登录密码";
-                    font-size: 15px;
+                    font-size: Theme.font-body;
                     font-weight: 700;
                     color: Theme.text-strong;
                 }
+                // 账号是这张卡的「那个数字」：字号提一档（数值优先 ✓）
                 Text {
                     text: root.account-line;
-                    font-size: 20px;
+                    font-size: Theme.font-title;
                     font-weight: 700;
                     color: Theme.text;
                     overflow: elide;
                 }
                 Text {
                     text: "已脱敏显示 —— 密码只在「设置」里改：界面永不回显、诊断包不含它 ✓";
-                    font-size: 11px;
+                    font-size: Theme.font-tiny;
                     color: Theme.text-3;
                     wrap: word-wrap;
                 }
                 Rectangle { height: 1px; background: Theme.hairline; }
-                Text {
-                    text: "认证网关";
-                    font-size: 12px;
-                    color: Theme.text-3;
-                }
-                Text {
-                    text: root.gateway-line;
-                    font-size: 15px;
-                    font-weight: 600;
-                    color: Theme.text;
-                    overflow: elide;
+                // 设置列表的一行（左标签 / 右当前值）—— 与设置窗口同一套语言 ✓
+                SettingRow {
+                    label: "认证网关";
+                    value: root.gateway-line;
+                    emphasis: true;
+                    divider: false;
                 }
                 Rectangle { vertical-stretch: 1; }   // 弹簧：把按钮压到卡片底部 ✓
                 PillButton {
                     text: "打开设置…";
                     primary: true;
+                    height: 44px;
                     horizontal-stretch: 1;
                     enabled: !root.busy;
                     clicked => { root.open-settings(); }
@@ -387,7 +400,7 @@ export component AppWindow inherits Window {
         // ── 页脚 ──
         Text {
             text: "3.0 预览版（Altair 开发线）· 仅供尝鲜；稳定版请用 2.1.x（Vega）";
-            font-size: 11px;
+            font-size: Theme.font-tiny;
             color: Theme.text-3;
         }
     }
@@ -407,9 +420,9 @@ export component AppWindow inherits Window {
         Card {
             x: (parent.width - 600px) / 2;
             y: (parent.height - root.oobe-card-height) / 2;
-            width: 600px;
+            width: 620px;
             height: root.oobe-card-height;
-            content-padding: 22px;
+            content-padding: Theme.pad;
 
             // 标题 + 步骤点
             HorizontalLayout {
@@ -419,13 +432,13 @@ export component AppWindow inherits Window {
                     horizontal-stretch: 1;
                     Text {
                         text: "三步开始自动登录";
-                        font-size: 19px;
+                        font-size: Theme.font-title;
                         font-weight: 700;
                         color: Theme.text-strong;
                     }
                     Text {
                         text: "这台电脑还没配好账号与密码 —— 填一次，之后由程序自动登录 ✓";
-                        font-size: 12px;
+                        font-size: Theme.font-small;
                         color: Theme.text-3;
                         wrap: word-wrap;
                     }
@@ -457,49 +470,26 @@ export component AppWindow inherits Window {
                     Text {
                         text: "运营商";
                         height: 16px;
-                        font-size: 12px;
+                        font-size: Theme.font-small;
                         color: Theme.text-2;
                         vertical-alignment: center;
                     }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        PillButton {
-                            text: "校园（无）";
-                            height: 32px;
-                            min-width: 0px;
-                            horizontal-stretch: 1;
-                            primary: root.oobe-suffix == "";
-                            clicked => { root.oobe-suffix = ""; }
-                        }
-                        PillButton {
-                            text: "@yd 移动";
-                            height: 32px;
-                            min-width: 0px;
-                            horizontal-stretch: 1;
-                            primary: root.oobe-suffix == "@yd";
-                            clicked => { root.oobe-suffix = "@yd"; }
-                        }
-                        PillButton {
-                            text: "@dx 电信";
-                            height: 32px;
-                            min-width: 0px;
-                            horizontal-stretch: 1;
-                            primary: root.oobe-suffix == "@dx";
-                            clicked => { root.oobe-suffix = "@dx"; }
-                        }
-                        PillButton {
-                            text: "@lt 联通";
-                            height: 32px;
-                            min-width: 0px;
-                            horizontal-stretch: 1;
-                            primary: root.oobe-suffix == "@lt";
-                            clicked => { root.oobe-suffix = "@lt"; }
+                    // 四选一 = 胶囊分段控件（与设置窗口的「检查间隔」同一套组件 ✓）
+                    // 只改展示：值仍然读写 oobe-suffix（Rust 侧语义不变 ✓）
+                    PillTabs {
+                        options: ["校园（无）", "@yd 移动", "@dx 电信", "@lt 联通"];
+                        current: root.oobe-suffix == "" ? 0
+                            : root.oobe-suffix == "@yd" ? 1
+                            : root.oobe-suffix == "@dx" ? 2
+                            : 3;
+                        selected(i) => {
+                            root.oobe-suffix = i == 0 ? "" : i == 1 ? "@yd" : i == 2 ? "@dx" : "@lt";
                         }
                     }
                     Text {
                         text: "选错了通常提示「账号或密码错误」或「不在营业范围」";
                         height: 16px;
-                        font-size: 11px;
+                        font-size: Theme.font-tiny;
                         color: Theme.text-3;
                     }
                 }
@@ -517,7 +507,7 @@ export component AppWindow inherits Window {
                 Text {
                     visible: root.oobe-message != "";
                     text: root.oobe-message;
-                    font-size: 12px;
+                    font-size: Theme.font-small;
                     color: root.oobe-message-kind == "danger" ? Theme.danger
                         : root.oobe-message-kind == "ok" ? Theme.ok
                         : Theme.warn;
@@ -529,13 +519,13 @@ export component AppWindow inherits Window {
                 spacing: 8px;
                 Text {
                     text: "正在保存并验证登录…（最多等 12 秒）";
-                    font-size: 14px;
+                    font-size: Theme.font-body;
                     font-weight: 600;
                     color: Theme.text-strong;
                 }
                 Text {
                     text: "正在用刚填的账号试一次登录；成功后自动登录就配好了 ✓";
-                    font-size: 12px;
+                    font-size: Theme.font-small;
                     color: Theme.text-2;
                     wrap: word-wrap;
                 }
@@ -546,19 +536,19 @@ export component AppWindow inherits Window {
                 spacing: 8px;
                 Text {
                     text: "配置完成 ✓";
-                    font-size: 19px;
+                    font-size: Theme.font-title;
                     font-weight: 700;
                     color: Theme.ok;
                 }
                 Text {
                     text: root.oobe-message;
-                    font-size: 12px;
+                    font-size: Theme.font-small;
                     color: Theme.text-2;
                     wrap: word-wrap;
                 }
                 Text {
                     text: "以后断线会自动重连；想改账号 / 密码，点主界面「打开设置…」✓";
-                    font-size: 12px;
+                    font-size: Theme.font-small;
                     color: Theme.text-3;
                     wrap: word-wrap;
                 }
@@ -567,7 +557,7 @@ export component AppWindow inherits Window {
             Rectangle { height: 1px; background: Theme.hairline; }
 
             HorizontalLayout {
-                spacing: 8px;
+                spacing: Theme.space-1;
                 Rectangle { horizontal-stretch: 1; }
                 if root.oobe-step != 3 : PillButton {
                     text: "稍后再说";

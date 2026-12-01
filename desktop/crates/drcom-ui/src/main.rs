@@ -425,6 +425,13 @@ fn apply_settings(win: &SettingsWindow, view: &model::SettingsView) {
         .map(|choice| SharedString::from(choice.as_str()))
         .collect();
     win.set_interval_choices(ModelRc::new(VecModel::from(choices)));
+    // 胶囊分段控件要高亮「第几个」：从当前值在选项里的位置算（纯展示映射，不是业务判断 ✓ R7）
+    let interval_index = view
+        .interval_choices
+        .iter()
+        .position(|choice| choice == &view.input.interval_text)
+        .unwrap_or(0);
+    win.set_interval_index(interval_index as i32);
     let (kind, text) = settings_message(view);
     win.set_message(SharedString::from(text.as_str()));
     win.set_message_kind(SharedString::from(kind.as_str()));

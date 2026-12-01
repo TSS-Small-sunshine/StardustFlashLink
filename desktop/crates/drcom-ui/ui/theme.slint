@@ -26,10 +26,10 @@ export global Theme {
     out property <color> hairline-2: dark ? rgba(255, 255, 255, 0.18) : rgba(60, 70, 120, 0.18);
     out property <color> fill: dark ? rgba(255, 255, 255, 0.06) : rgba(120, 120, 150, 0.10);
 
-    // —— 阴影令牌（Slint 侧用 drop-shadow-* 表达 2.x 的 --shadow-1 / --shadow-2 ✓）——
-    out property <length> shadow-blur: dark ? 16px : 26px;
-    out property <length> shadow-dy: dark ? 6px : 10px;
-    out property <color> shadow-color: dark ? rgba(0, 0, 0, 0.45) : rgba(50, 60, 110, 0.20);
+    // —— 阴影令牌（FlClash 口径：阴影极轻、主要靠 1px 描边分层 ✓）——
+    out property <length> shadow-blur: dark ? 14px : 20px;
+    out property <length> shadow-dy: dark ? 5px : 8px;
+    out property <color> shadow-color: dark ? rgba(0, 0, 0, 0.40) : rgba(50, 60, 110, 0.16);
 
     // —— 文本（星尘风的次要文字整体加深一档：浅紫极光上原来偏虚、副标题糊 ✗）——
     out property <color> text: dark ? #eaf1ff : #1b1d2b;
@@ -56,16 +56,32 @@ export global Theme {
     out property <color> terminal-text: #e6e7f2;
     out property <color> terminal-dim: #8b8fa8;
 
-    // —— 形状：圆角整体大一档；内距 / 间距收口成三档（2.x 的令牌 ✓）——
-    out property <length> r-xl: 30px;
-    out property <length> r-lg: 22px;
-    out property <length> r-md: 16px;
+    // —— 间距：8px 基准网格，收口成 8 / 12 / 16 / 24 四档 ✓
+    // （FlClash 那套「呼吸感」就来自所有留白都是 8 的倍数；22 / 14 / 10 这类随手值别再新增 ✗）
+    out property <length> space-1: 8px;
+    out property <length> space-2: 12px;
+    out property <length> space-3: 16px;
+    out property <length> space-4: 24px;
+
+    // —— 形状：大圆角卡片（20 / 24 / 28 三档 ✓；按钮、输入框、统计格统一 12 ✓）
+    out property <length> r-xl: 28px;
+    out property <length> r-lg: 24px;
+    out property <length> r-md: 20px;
     out property <length> r-sm: 12px;
     out property <length> r-xs: 10px;
-    out property <length> pad: 22px;
-    out property <length> pad-sm: 14px;
+    // 旧令牌名保留（既有组件都在用 ✓）：pad = 卡内距、pad-sm = 紧凑内距、gap / gap-sm = 主 / 次间距
+    out property <length> pad: 20px;
+    out property <length> pad-sm: 12px;
     out property <length> gap: 16px;
-    out property <length> gap-sm: 10px;
+    out property <length> gap-sm: 12px;
+
+    // —— 字号阶梯（24 / 19 / 15 / 13 / 12 / 11 ✓）：组件里只用这六档，别再随手 14 / 16 / 21 ✗
+    out property <length> font-display: 24px;   // 品牌 / 状态词 / 窗口标题
+    out property <length> font-title: 19px;     // 数据大字 / 引导标题
+    out property <length> font-body: 15px;      // 卡片标题 / 主按钮
+    out property <length> font-label: 13px;     // 次级按钮 / 标签 / 列表
+    out property <length> font-small: 12px;     // 说明文字 / 徽标
+    out property <length> font-tiny: 11px;      // 注释 / 脚注
 
     // —— 旧令牌名（设置窗口与既有组件在用 ✓ 一律保留，指向新令牌）——
     out property <color> bg-deep: dark ? #070b18 : #e6ecff;
@@ -78,20 +94,22 @@ export global Theme {
     out property <color> text-muted: text-2;
     out property <color> text-dim: text-3;
     out property <color> card-bg: card;
-    out property <color> card-stroke: dark ? hairline-2 : rgba(60, 70, 120, 0.14);
+    out property <color> card-stroke: dark ? rgba(255, 255, 255, 0.12) : rgba(60, 70, 120, 0.10);
     out property <color> card-bg-hover: card-hover;
     out property <color> secondary: fill;
     out property <length> radius: r-md;
     out property <length> radius-sm: r-sm;
 }
 
-// 卡片容器 —— 2.x 的「更白更厚 + 大圆角 + 只靠阴影分层」（不带描边 ✓）
+// 卡片容器 —— FlClash 的「大圆角 + 极轻描边 + 极轻阴影」（不靠厚阴影分层 ✓）
 export component Card inherits Rectangle {
     in property <length> content-padding: Theme.pad;
     in property <bool> soft: false;   // soft = 次级卡（半透明白，用来衬托终端窗口之类 ✓）
 
     background: soft ? Theme.card-soft : Theme.card;
     border-radius: Theme.r-lg;
+    border-width: 1px;
+    border-color: Theme.card-stroke;
     drop-shadow-color: Theme.shadow-color;
     drop-shadow-blur: Theme.shadow-blur;
     drop-shadow-offset-y: Theme.shadow-dy;
@@ -104,7 +122,7 @@ export component Card inherits Rectangle {
     }
 }
 
-// 卡内标题（2.x 的卡片标题比正文大一档、字重 700 ✓）
+// 卡内标题（FlClash 的 section-head：标题 15 / 说明 12 —— 只差一档，靠字重拉开层次 ✓）
 export component SectionTitle inherits Rectangle {
     in property <string> text: "";
     in property <string> note: "";
@@ -116,14 +134,14 @@ export component SectionTitle inherits Rectangle {
         alignment: start;
         Text {
             text: root.text;
-            font-size: 16px;
+            font-size: Theme.font-body;
             font-weight: 700;
             color: Theme.text-strong;
         }
         Text {
             visible: root.note != "";
             text: root.note;
-            font-size: 12px;
+            font-size: Theme.font-small;
             color: Theme.text-3;
             overflow: elide;
         }
@@ -150,11 +168,11 @@ export component Chip inherits Rectangle {
     border-radius: 13px;
 
     HorizontalLayout {
-        padding-left: 10px;
-        padding-right: 10px;
+        padding-left: Theme.space-2;
+        padding-right: Theme.space-2;
         Text {
             text: root.text;
-            font-size: 12px;
+            font-size: Theme.font-small;
             font-weight: 600;
             color: root.tone;
             horizontal-alignment: center;
@@ -175,7 +193,8 @@ export struct StatCell {
 export component StatStrip inherits Rectangle {
     in property <[StatCell]> cells: [];
 
-    height: 78px;
+    // 高度写死：一格里就是「标签 11 / 数值 19 / 脚注 11」三行（数值优先 ✓）
+    height: 100px;
     // 统计条必须能缩：格内文字的最小宽度会把整条撑到 1700px 上下，
     // 接着把整列（含按钮）全顶出窗口 ✗（真踩过 ✓）
     min-width: 0px;
@@ -190,7 +209,7 @@ export component StatStrip inherits Rectangle {
     // （别用「宽度 = root.width / 格数」的绝对定位版：root.width 依赖父宽、父宽又依赖内容 ✗
     //   循环引用解出来的宽度比窗口还大，整列都会被撑爆 ✓真踩过）
     HorizontalLayout {
-        padding: 5px;
+        padding: Theme.space-1;
         for cell[i] in root.cells : HorizontalLayout {
             if i > 0 : Rectangle {
                 width: 1px;
@@ -199,25 +218,27 @@ export component StatStrip inherits Rectangle {
             Rectangle {
                 horizontal-stretch: 1;
                 min-width: 0px;
-                border-radius: Theme.r-xs;
+                // 每格等宽：不给「内容宽度」参与分配，否则长文本的格会挤占邻居、短格被压到只剩省略号 ✗
+                preferred-width: 0px;
+                border-radius: Theme.r-sm;
                 background: cell.kind == "warn" ? Theme.warn-soft
                     : cell.kind == "ok" ? Theme.ok-soft
                     : transparent;
 
                 VerticalLayout {
-                    padding: 10px;
+                    padding: Theme.space-2;
                     spacing: 2px;
                     alignment: start;
                     Text {
                         text: cell.label;
-                        font-size: 11px;
+                        font-size: Theme.font-tiny;
                         color: Theme.text-3;
                         min-width: 0px;
                     }
                     Text {
                         text: cell.value;
-                        font-size: 16px;
-                        font-weight: 600;
+                        font-size: Theme.font-title;
+                        font-weight: 700;
                         wrap: no-wrap;
                         overflow: elide;
                         min-width: 0px;
@@ -226,7 +247,7 @@ export component StatStrip inherits Rectangle {
                     Text {
                         visible: cell.note != "";
                         text: cell.note;
-                        font-size: 10px;
+                        font-size: Theme.font-tiny;
                         color: Theme.text-3;
                         overflow: elide;
                         min-width: 0px;
@@ -266,17 +287,17 @@ export component TerminalCard inherits Rectangle {
     VerticalLayout {
         spacing: 0;
         HorizontalLayout {
-            padding-left: 12px;
-            padding-right: 12px;
-            padding-top: 10px;
-            padding-bottom: 10px;
-            spacing: 6px;
+            padding-left: Theme.space-3;
+            padding-right: Theme.space-3;
+            padding-top: Theme.space-2;
+            padding-bottom: Theme.space-2;
+            spacing: Theme.space-1;
             Dot { tone: #ff5f57; }
             Dot { tone: #febc2e; }
             Dot { tone: #28c840; }
             Text {
                 text: root.badge;
-                font-size: 11px;
+                font-size: Theme.font-small;
                 font-weight: 600;
                 color: root.badge-tone;
                 vertical-alignment: center;
@@ -291,11 +312,11 @@ export component TerminalCard inherits Rectangle {
         Rectangle {
             vertical-stretch: 1;
             VerticalLayout {
-                padding: 12px;
+                padding: Theme.space-3;
                 alignment: start;
                 Text {
                     text: root.body;
-                    font-size: 12px;
+                    font-size: Theme.font-label;
                     color: Theme.terminal-text;
                     wrap: word-wrap;
                 }
@@ -305,15 +326,15 @@ export component TerminalCard inherits Rectangle {
 }
 
 // 自绘按钮（比 std-widgets 更贴品牌，也更小 ✓）
-// 2.x 的语言：主按钮 = 实心星尘紫 + 一点阴影；次要按钮 = 白底 + 细边（不带阴影 ✓）
+// FlClash 的语言：主按钮 = 实心主色 + 更大一档字号；次要按钮 = 白底 + 细边（不带阴影 ✓）
 export component PillButton inherits Rectangle {
     in property <string> text: "";
     in property <bool> primary: false;
     in property <bool> enabled: true;
     callback clicked();
 
-    height: 38px;
-    min-width: 118px;
+    height: 40px;
+    min-width: 120px;
     border-radius: Theme.r-sm;
     background: !enabled
         ? Theme.card-soft
@@ -330,7 +351,8 @@ export component PillButton inherits Rectangle {
     Text {
         text: root.text;
         color: root.primary ? Theme.on-accent : Theme.text;
-        font-size: 14px;
+        // 主按钮比次按钮大一档（FlClash 的 CTA 就是靠字号 + 实心色一起拉开 ✓）
+        font-size: root.primary ? Theme.font-body : Theme.font-label;
         font-weight: 600;
         horizontal-alignment: center;
         vertical-alignment: center;
@@ -350,7 +372,7 @@ export component LogLine inherits Text {
         : kind == "danger" ? Theme.danger
         : kind == "warn" ? Theme.warn
         : Theme.text-muted;
-    font-size: 12px;
+    font-size: Theme.font-small;
     wrap: word-wrap;
 }
 
@@ -371,7 +393,7 @@ export component FormRow inherits Rectangle {
             Text {
                 text: root.label;
                 width: 132px;
-                font-size: 13px;
+                font-size: Theme.font-label;
                 color: Theme.text-2;
                 vertical-alignment: center;
             }
@@ -391,7 +413,7 @@ export component FormRow inherits Rectangle {
                         text <=> root.value;
                         single-line: true;
                         input-type: root.secret ? password : text;
-                        font-size: 14px;
+                        font-size: Theme.font-body;
                         color: Theme.text;
                         vertical-alignment: center;
                         edited => { root.value = self.text; }
@@ -404,7 +426,7 @@ export component FormRow inherits Rectangle {
             padding-left: 134px;
             Text {
                 text: root.hint;
-                font-size: 11px;
+                font-size: Theme.font-tiny;
                 color: Theme.text-3;
                 wrap: word-wrap;
             }
@@ -426,15 +448,16 @@ export component ToggleSwitch inherits Rectangle {
         Text {
             text: root.label;
             width: 132px;
-            font-size: 13px;
-            color: Theme.text-muted;
+            font-size: Theme.font-label;
+            color: Theme.text-2;
             vertical-alignment: center;
         }
         Rectangle {
             width: 52px;
             height: 28px;
             border-radius: 14px;
-            background: root.checked ? Theme.aurora-end : Theme.card-bg;
+            // 单一主色：开关的「开」也用强调色，不再混用极光绿（FlClash 同款 ✓）
+            background: root.checked ? Theme.accent : Theme.fill;
             border-width: 1px;
             border-color: root.checked ? transparent : Theme.card-stroke;
 
@@ -450,7 +473,7 @@ export component ToggleSwitch inherits Rectangle {
         }
         Text {
             text: root.checked ? "已开启" : "已关闭";
-            font-size: 12px;
+            font-size: Theme.font-small;
             color: root.checked ? Theme.ok : Theme.text-dim;
             vertical-alignment: center;
         }
@@ -486,7 +509,7 @@ export component InputField inherits Rectangle {
         Text {
             text: root.label;
             height: 16px;
-            font-size: 12px;
+            font-size: Theme.font-small;
             color: Theme.text-2;
             vertical-alignment: center;
             overflow: elide;
@@ -494,7 +517,8 @@ export component InputField inherits Rectangle {
         Rectangle {
             height: 36px;
             border-radius: Theme.r-sm;
-            background: Theme.card;
+            // 浅填充而不是白底：在一堆白卡里字段边界更清楚，也少一层描边噪音 ✓
+            background: Theme.fill;
             border-width: 1px;
             border-color: field.has-focus ? Theme.accent : Theme.card-stroke;
 
@@ -506,7 +530,7 @@ export component InputField inherits Rectangle {
                 text <=> root.value;
                 single-line: true;
                 input-type: root.secret ? password : text;
-                font-size: 14px;
+                font-size: Theme.font-body;
                 color: Theme.text;
                 vertical-alignment: center;
                 edited => { root.value = self.text; }
@@ -520,7 +544,7 @@ export component InputField inherits Rectangle {
                 height: parent.height;
                 text: root.placeholder;
                 visible: root.value == "";
-                font-size: 13px;
+                font-size: Theme.font-body;
                 color: Theme.text-3;
                 vertical-alignment: center;
                 overflow: elide;
@@ -530,7 +554,7 @@ export component InputField inherits Rectangle {
             visible: root.hint != "";
             text: root.hint;
             height: 30px;
-            font-size: 11px;
+            font-size: Theme.font-tiny;
             color: Theme.text-3;
             wrap: word-wrap;
             vertical-alignment: top;
@@ -552,30 +576,30 @@ export component FoldSection inherits Rectangle {
     VerticalLayout {
         spacing: Theme.gap-sm;
         Rectangle {
-            height: 38px;
+            height: 40px;
             border-radius: Theme.r-sm;
             background: head.has-hover ? Theme.card-hover : Theme.card-soft;
 
             HorizontalLayout {
-                padding-left: 12px;
-                padding-right: 12px;
-                spacing: 8px;
+                padding-left: Theme.space-3;
+                padding-right: Theme.space-3;
+                spacing: Theme.space-1;
                 Text {
                     text: root.open ? "▾" : "▸";
-                    font-size: 12px;
+                    font-size: Theme.font-small;
                     color: Theme.text-2;
                     vertical-alignment: center;
                 }
                 Text {
                     text: root.title;
-                    font-size: 13px;
+                    font-size: Theme.font-label;
                     font-weight: 600;
                     color: Theme.text;
                     vertical-alignment: center;
                 }
                 Text {
                     text: root.note;
-                    font-size: 11px;
+                    font-size: Theme.font-tiny;
                     color: Theme.text-3;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
@@ -583,7 +607,7 @@ export component FoldSection inherits Rectangle {
                 }
                 Text {
                     text: root.open ? "收起" : "展开";
-                    font-size: 12px;
+                    font-size: Theme.font-small;
                     font-weight: 600;
                     color: Theme.accent;
                     vertical-alignment: center;
@@ -600,6 +624,105 @@ export component FoldSection inherits Rectangle {
             visible: root.open;
             spacing: Theme.gap-sm;
             @children
+        }
+    }
+}
+
+
+// 设置行 —— FlClash 的「分组设置列表」：左标签 / 右当前值 / 右箭头 ✓
+// 给设置窗口与主界面共用；值超长就省略号（数值优先，不折行把箭头挤掉 ✗）
+export component SettingRow inherits Rectangle {
+    in property <string> label: "";
+    in property <string> value: "";
+    in property <bool> clickable: false;
+    in property <bool> divider: true;      // 行底 1px 分隔线（列表最后一行关掉 ✓）
+    in property <bool> emphasis: false;    // 值字号提一档（主界面的「数据行」用 ✓）
+    callback clicked();
+
+    height: 48px;
+    background: root.clickable && touch.has-hover ? Theme.card-hover : transparent;
+    border-radius: Theme.r-sm;
+
+    VerticalLayout {
+        spacing: 0;
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: Theme.space-2;
+            Text {
+                text: root.label;
+                font-size: Theme.font-label;
+                color: Theme.text-2;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            Text {
+                text: root.value;
+                font-size: root.emphasis ? Theme.font-body : Theme.font-label;
+                font-weight: 600;
+                color: root.clickable ? Theme.text-strong : Theme.text;
+                vertical-alignment: center;
+                overflow: elide;
+                min-width: 0px;
+            }
+            Text {
+                text: "›";
+                visible: root.clickable;
+                font-size: Theme.font-body;
+                color: Theme.text-3;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            visible: root.divider;
+            height: 1px;
+            background: Theme.hairline;
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.clickable;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 胶囊分段控件 —— FlClash 的 segmented control：灰胶囊底 + 选中项白胶囊 ✓
+// 受控组件：current 由调用方绑定，点击只发 selected(index)，
+// 不在内部改 current（内部赋值会打断调用方的绑定 ✗ 真踩过）
+export component PillTabs inherits Rectangle {
+    in property <[string]> options: [];
+    in property <int> current: 0;
+    callback selected(int);
+
+    height: 38px;
+    background: Theme.fill;
+    border-radius: 19px;
+
+    HorizontalLayout {
+        padding: 4px;
+        spacing: 2px;
+        for opt[i] in root.options : Rectangle {
+            horizontal-stretch: 1;
+            border-radius: 15px;
+            // 选中项 = 更亮的一层「白胶囊」（深色档用 card-hover：fill 底上能看出层次 ✓）
+            background: i == root.current ? Theme.card-hover : transparent;
+            drop-shadow-color: i == root.current ? Theme.shadow-color : transparent;
+            drop-shadow-blur: i == root.current ? 10px : 0px;
+            drop-shadow-offset-y: i == root.current ? 2px : 0px;
+
+            Text {
+                text: opt;
+                font-size: Theme.font-small;
+                font-weight: 600;
+                color: i == root.current ? Theme.accent : Theme.text-2;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            TouchArea {
+                clicked => { root.selected(i); }
+            }
         }
     }
 }

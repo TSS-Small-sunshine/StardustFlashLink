@@ -1,4 +1,4 @@
-import { Theme, Card, SectionTitle, Chip, PillButton, ToggleSwitch, InputField, FoldSection } from "theme.slint";
+import { Theme, Card, SectionTitle, Chip, PillButton, ToggleSwitch, InputField, FoldSection, SettingRow, PillTabs } from "theme.slint";
 
 /// 方案列表里的一行 ✓
 export struct ProfileRow {
@@ -31,6 +31,9 @@ export component SettingsWindow inherits Window {
     in-out property <string> suffix: "";
     in-out property <string> password-text: "";
     in-out property <string> interval-text: "";
+    // 胶囊分段控件要的是「第几个」（纯展示索引：Rust 侧仍只读写 interval-text ✓；
+    // 点击时界内也要能改它 ⇒ 必须是 in-out ✗ 别写成 in ✓）
+    in-out property <int> interval-index: 0;
     in-out property <string> wait-text: "";
     in-out property <bool> guard-enabled: false;
     in-out property <string> guard-ssids: "";
@@ -73,10 +76,11 @@ export component SettingsWindow inherits Window {
     callback service-toggle();
 
     // —— 正文两栏的高度（卡片写死了高度 ⇒ 加一加就是内容高度 ✓；再留 16px 余量 ✗）——
-    // 左边：账户卡 288 + 间距 14 + 方案卡（收起 240 / 展开 420 ✓）
-    property <length> left-h: 288px + 14px + (root.profile-new-open ? 420px : 240px);
-    // 右边：检查节奏 197 + 运行方式 202 + 升级 134 + 守卫（收起 40 / 展开 290 ✓）
-    property <length> right-h: 197px + 14px + 202px + 14px + 134px + 14px + (root.guard-open ? 290px : 40px);
+    // 口径：卡内距 16 / 卡内元素间距 12 / 卡与卡间距 12（都是 8px 网格上的值 ✓）
+    // 左边：账户卡 312 + 12 + 方案卡（收起 268 / 展开 388 ✓）
+    property <length> left-h: 312px + 12px + (root.profile-new-open ? 388px : 268px);
+    // 右边：检查节奏 194 + 运行方式 204 + 升级 128 + 守卫（收起 40 / 展开 288 ✓）
+    property <length> right-h: 194px + 12px + 204px + 12px + 128px + 12px + (root.guard-open ? 288px : 40px);
     property <length> body-h: Math.max(root.left-h, root.right-h) + 16px;
 
     // —— 整窗极光底：与主窗口同一套（星尘风 = 浅紫底 + 四团很淡的色晕 ✓）——
@@ -113,23 +117,23 @@ export component SettingsWindow inherits Window {
 
         // ── 顶栏：标题 + 通道 + 打开数据目录（工具类动作放这儿，不进主流程 ✓）──
         HorizontalLayout {
-            padding-left: 22px;
-            padding-right: 22px;
-            padding-top: 16px;
-            padding-bottom: 12px;
-            spacing: 10px;
+            padding-left: Theme.space-4;
+            padding-right: Theme.space-4;
+            padding-top: Theme.space-3;
+            padding-bottom: Theme.space-2;
+            spacing: Theme.space-2;
             VerticalLayout {
                 spacing: 2px;
                 horizontal-stretch: 1;
                 Text {
                     text: "设置";
-                    font-size: 21px;
+                    font-size: Theme.font-display;
                     font-weight: 700;
                     color: Theme.text-strong;
                 }
                 Text {
                     text: "改完点右下角「保存」生效 ✓ · 密码永不回显 ✓";
-                    font-size: 11px;
+                    font-size: Theme.font-small;
                     color: Theme.text-3;
                     overflow: elide;
                 }
@@ -140,8 +144,8 @@ export component SettingsWindow inherits Window {
             }
             PillButton {
                 text: "打开数据目录";
-                height: 34px;
-                min-width: 104px;
+                height: 36px;
+                min-width: 108px;
                 clicked => { root.open-data-dir(); }
             }
         }
@@ -156,7 +160,7 @@ export component SettingsWindow inherits Window {
             background: transparent;
 
             VerticalLayout {
-                padding: 20px;
+                padding: Theme.pad;
                 spacing: 0;
 
                 Flickable {
@@ -165,27 +169,28 @@ export component SettingsWindow inherits Window {
                     interactive: root.body-h > self.height;
 
                     HorizontalLayout {
-                        spacing: 14px;
+                        spacing: Theme.space-2;
 
                         // ———— 左栏（主）：账户与登录 + 配置方案 ————
                         VerticalLayout {
                             horizontal-stretch: 1;
                             height: root.body-h;
-                            spacing: 14px;
+                            spacing: Theme.space-2;
                             // 关键 ✗：竖直布局默认会把余量摊给卡片 ⇒ 卡内底部一大片空白 ✗
                             // 改成从顶部堆 ✓（余量落在两栏底部，这才是两栏排版该有的样子 ✓）
                             alignment: start;
 
                             Card {
-                                content-padding: 16px;
+                                content-padding: Theme.space-3;
                                 vertical-stretch: 0;
-                                height: 288px;
+                                // 高度 = 卡内距 32 + 标题 42 + 三行字段 56/56/86 + 间距 36 = 308（留 4px 余量 ✓）
+                                height: 312px;
                                 SectionTitle {
                                     text: "账户与登录";
                                     note: "认证网关与账号密码；密码只存在本机，界面永不回显 ✗";
                                 }
                                 HorizontalLayout {
-                                    spacing: 10px;
+                                    spacing: Theme.space-2;
                                     InputField {
                                         label: "认证网关";
                                         placeholder: "172.16.80.3";
@@ -200,7 +205,7 @@ export component SettingsWindow inherits Window {
                                     }
                                 }
                                 HorizontalLayout {
-                                    spacing: 10px;
+                                    spacing: Theme.space-2;
                                     InputField {
                                         label: "账号";
                                         placeholder: "学号，例如 2023001234";
@@ -227,25 +232,29 @@ export component SettingsWindow inherits Window {
                                 content-padding: 16px;
                                 vertical-stretch: 0;
                                 // 方案卡：折叠区展开时整张卡跟着长 ✓（高度必须显式写 ⇒ 不能靠内容算 ✗）
-                                height: root.profile-new-open ? 420px : 240px;
+                                // 收起 = 32 + 标题行 48 + 列表 112 + 折叠头 40 + 间距 36 = 268 ✓
+                                // 展开 = 268 + 折叠体 120（两个字段 56 + 间距 12 + 按钮行 40 + 12）= 388 ✓
+                                height: root.profile-new-open ? 388px : 268px;
                                 HorizontalLayout {
-                                    spacing: 10px;
+                                    spacing: Theme.space-2;
                                     SectionTitle {
                                         text: "配置方案";
                                         note: root.profiles-summary;
                                         horizontal-stretch: 1;
                                     }
-                                    PillButton {
-                                        text: root.profile-auto ? "Wi-Fi 自动切换：开" : "Wi-Fi 自动切换：关";
-                                        primary: root.profile-auto;
-                                        height: 30px;
-                                        min-width: 150px;
+                                    // 「按 Wi-Fi 自动切换」= 设置列表的一行（左标签 / 右当前值 / 右箭头 ✓）
+                                    SettingRow {
+                                        width: 250px;
+                                        label: "Wi-Fi 自动切换";
+                                        value: root.profile-auto ? "已开启" : "已关闭";
+                                        clickable: true;
+                                        divider: false;
                                         clicked => { root.profile-toggle-auto(); }
                                     }
                                 }
-                                // 方案列表（行高固定 34px ⇒ 内容高度直接算出来 ✓）
+                                // 方案列表（行高固定 36px ⇒ 内容高度直接算出来 ✓）
                                 Rectangle {
-                                    height: 104px;
+                                    height: 112px;
                                     border-radius: Theme.r-sm;
                                     background: Theme.card-soft;
                                     border-width: 1px;
@@ -253,17 +262,17 @@ export component SettingsWindow inherits Window {
 
                                     Flickable {
                                         content-width: self.width;
-                                        content-height: root.profile-rows.length * 34px + 8px;
+                                        content-height: root.profile-rows.length * 36px + 12px;
                                         VerticalLayout {
-                                            padding: 4px;
+                                            padding: 6px;
                                             spacing: 2px;
                                             for row in root.profile-rows : HorizontalLayout {
-                                                height: 34px;
-                                                spacing: 6px;
+                                                height: 36px;
+                                                spacing: Theme.space-1;
                                                 Text {
                                                     text: row.name;
                                                     width: 120px;
-                                                    font-size: 13px;
+                                                    font-size: Theme.font-label;
                                                     font-weight: 600;
                                                     color: row.active ? Theme.ok : Theme.text;
                                                     vertical-alignment: center;
@@ -272,7 +281,7 @@ export component SettingsWindow inherits Window {
                                                 Text {
                                                     text: row.detail;
                                                     horizontal-stretch: 1;
-                                                    font-size: 11px;
+                                                    font-size: Theme.font-tiny;
                                                     color: Theme.text-dim;
                                                     vertical-alignment: center;
                                                     overflow: elide;
@@ -280,14 +289,14 @@ export component SettingsWindow inherits Window {
                                                 PillButton {
                                                     text: "应用";
                                                     primary: row.active;
-                                                    height: 26px;
-                                                    min-width: 54px;
+                                                    height: 28px;
+                                                    min-width: 56px;
                                                     clicked => { root.profile-activate(row.name); }
                                                 }
                                                 PillButton {
                                                     text: "删除";
-                                                    height: 26px;
-                                                    min-width: 54px;
+                                                    height: 28px;
+                                                    min-width: 56px;
                                                     clicked => { root.profile-delete(row.name); }
                                                 }
                                             }
@@ -299,7 +308,7 @@ export component SettingsWindow inherits Window {
                                     note: "存下来的是表单里当前的值 ✓（先改好再存）";
                                     open <=> root.profile-new-open;
                                     HorizontalLayout {
-                                        spacing: 10px;
+                                        spacing: Theme.space-2;
                                         InputField {
                                             label: "方案名";
                                             placeholder: "例如 家里 / 教室";
@@ -314,7 +323,7 @@ export component SettingsWindow inherits Window {
                                         }
                                     }
                                     HorizontalLayout {
-                                        spacing: 10px;
+                                        spacing: Theme.space-2;
                                         PillButton {
                                             text: "保存为方案";
                                             primary: true;
@@ -330,42 +339,46 @@ export component SettingsWindow inherits Window {
 
                         // ———— 右栏（辅）：节奏 / 运行方式 / 升级 / 守卫（进阶折叠 ✓）————
                         VerticalLayout {
-                            width: 350px;
+                            width: 360px;
                             height: root.body-h;
-                            spacing: 14px;
+                            spacing: Theme.space-2;
                             alignment: start;
 
                             Card {
-                                content-padding: 16px;
+                                content-padding: Theme.space-3;
                                 vertical-stretch: 0;
-                                height: 197px;
+                                // 32 + 标题 42 + 胶囊 38 + 字段 56 + 间距 24 = 192（留 2px 余量 ✓）
+                                height: 194px;
                                 SectionTitle {
                                     text: "检查节奏";
                                     note: "连续失败会自动退避（5 → 60 分钟）✓";
                                 }
                                 HorizontalLayout {
-                                    spacing: 6px;
+                                    spacing: Theme.space-1;
                                     Text {
                                         text: "间隔";
                                         width: 32px;
-                                        font-size: 12px;
+                                        font-size: Theme.font-small;
                                         color: Theme.text-2;
                                         vertical-alignment: center;
                                     }
-                                    for choice in root.interval-choices : PillButton {
-                                        text: choice;
-                                        primary: root.interval-text == choice;
-                                        height: 28px;
-                                        min-width: 38px;
-                                        clicked => { root.interval-text = choice; }
+                                    // 枚举值一律用胶囊分段控件（FlClash 的 segmented control ✓）
+                                    // 索引只做高亮；读写语义仍是 interval-text（Rust 侧零改动 ✓）
+                                    PillTabs {
+                                        horizontal-stretch: 1;
+                                        options: root.interval-choices;
+                                        current: root.interval-index;
+                                        selected(i) => {
+                                            root.interval-index = i;
+                                            root.interval-text = root.interval-choices[i];
+                                        }
                                     }
                                     Text {
                                         text: "分钟";
-                                        font-size: 12px;
+                                        font-size: Theme.font-small;
                                         color: Theme.text-dim;
                                         vertical-alignment: center;
                                     }
-                                    Rectangle { horizontal-stretch: 1; }
                                 }
                                 InputField {
                                     label: "等网络超时（秒）";
@@ -375,9 +388,10 @@ export component SettingsWindow inherits Window {
                             }
 
                             Card {
-                                content-padding: 16px;
+                                content-padding: Theme.space-3;
                                 vertical-stretch: 0;
-                                height: 202px;
+                                // 32 + 标题 42 + 提示 64 + 按钮 40 + 间距 24 = 202（留 2px 余量 ✓）
+                                height: 204px;
                                 SectionTitle {
                                     text: "无人登录也自动登录";
                                     note: root.service-line;
@@ -387,7 +401,7 @@ export component SettingsWindow inherits Window {
                                 Text {
                                     text: root.service-hint;
                                     height: 64px;
-                                    font-size: 11px;
+                                    font-size: Theme.font-tiny;
                                     color: Theme.text-3;
                                     wrap: word-wrap;
                                 }
@@ -400,9 +414,10 @@ export component SettingsWindow inherits Window {
                             }
 
                             Card {
-                                content-padding: 16px;
+                                content-padding: Theme.space-3;
                                 vertical-stretch: 0;
-                                height: 134px;
+                                // 32 + 标题 42 + 开关 40 + 间距 12 = 126（留 2px 余量 ✓）
+                                height: 128px;
                                 SectionTitle {
                                     text: "升级";
                                     note: "预览版只走 preview 通道；通道见右上角 ✓";
@@ -452,18 +467,18 @@ export component SettingsWindow inherits Window {
             background: Theme.hairline;
         }
         HorizontalLayout {
-            padding-left: 22px;
-            padding-right: 22px;
-            padding-top: 10px;
-            padding-bottom: 14px;
-            spacing: 10px;
+            padding-left: Theme.space-4;
+            padding-right: Theme.space-4;
+            padding-top: Theme.space-2;
+            padding-bottom: Theme.space-3;
+            spacing: Theme.space-2;
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 2px;
                 Text {
                     text: root.message;
                     height: 32px;
-                    font-size: 12px;
+                    font-size: Theme.font-small;
                     color: root.message-kind == "ok" ? Theme.ok
                         : root.message-kind == "danger" ? Theme.danger
                         : root.message-kind == "warn" ? Theme.warn
@@ -473,7 +488,7 @@ export component SettingsWindow inherits Window {
                 }
                 Text {
                     text: "配置目录：" + root.data-dir;
-                    font-size: 11px;
+                    font-size: Theme.font-tiny;
                     color: Theme.text-3;
                     overflow: elide;
                 }
