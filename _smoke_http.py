@@ -613,6 +613,34 @@ try:
            (_st_rs2, _b_rs2.get("ok"), "STOPPED" in (_b_rs2.get("error") or "")),
            (409, False, True), repr((_st_rs2, _b_rs2)))
 
+    # ============================================================
+    # v2.1.4.0：首次运行引导（OOBE）—— /api/oobe 的 HTTP 契约
+    #   只做只读判定：账号 / 密码齐不齐。这里断言「真起服务、真走路由」的结果，
+    #   而不是只看源码里有没有这个函数名。
+    # ============================================================
+    _oobe_saved_cfg = getattr(web_api, "_load_config", None)
+    _oobe_saved_pwd = getattr(web_api, "_get_password", None)
+    try:
+        web_api._load_config = lambda: {"account": ""}
+        web_api._get_password = lambda: None
+        _st_ob, _b_ob = _get_json2("/api/oobe")
+        web_api._load_config = lambda: {"account": "2023123456"}
+        web_api._get_password = lambda: "#Demo-Pwd-0000#"
+        _st_ob2, _b_ob2 = _get_json2("/api/oobe")
+    finally:
+        if _oobe_saved_cfg is not None:
+            web_api._load_config = _oobe_saved_cfg
+        if _oobe_saved_pwd is not None:
+            web_api._get_password = _oobe_saved_pwd
+    _b_ob = _b_ob or {}
+    _b_ob2 = _b_ob2 or {}
+    _check("v2.1.4.0 GET /api/oobe：未配置 → 200 + needed=true + 原因齐全",
+           (_st_ob, _b_ob.get("needed"), sorted(_b_ob.get("reasons") or [])),
+           (200, True, ["account_missing", "password_missing"]), repr((_st_ob, _b_ob)))
+    _check("v2.1.4.0 GET /api/oobe：账号密码齐全 → 200 + needed=false",
+           (_st_ob2, _b_ob2.get("needed"), _b_ob2.get("account_set"), _b_ob2.get("password_set")),
+           (200, False, True, True), repr((_st_ob2, _b_ob2)))
+
 finally:
     server.shutdown()
 

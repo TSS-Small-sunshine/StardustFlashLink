@@ -1,15 +1,15 @@
 ; ============================================================
 ;   setup.iss - 星尘闪连 (Stardust Flash Link) - Dr.COM 校园网自动登录 Inno Setup 6 脚本
-;   版本: v2.1.3.17
+;   版本: v2.1.4.0
 ;   编码: UTF-8（无 BOM）+ CRLF —— ISCC 6.7.1 实测能正确读取（中文注释 / 注册表 DisplayName 中文正常）。
 ;         若将来要加 BOM，必须先确认 ISCC 对 BOM 的处理行为与 CRLF 规则再改，别只改文件编码就提交。
-;   目标: 生成 StardustFlashLink-Setup-v2.1.3.17.exe
+;   目标: 生成 StardustFlashLink-Setup-v2.1.4.0.exe
 ; ============================================================
 
 #define MyAppName "星尘闪连 (Stardust Flash Link)"
 ; 允许 CI 用 ISCC /DMyAppVersion=x.y 覆盖；本地直接编译时用下面的默认值
 #ifndef MyAppVersion
-  #define MyAppVersion "2.1.3.17"
+  #define MyAppVersion "2.1.4.0"
 #endif
 ; 版本线代号（MAJOR.MINOR 级别，规则见 docs/VERSIONING.md）
 #ifndef MyAppCodename
@@ -132,6 +132,11 @@ Type: filesandordirs; Name: "{app}\branding"
 Type: files; Name: "{app}\启动UI.bat"
 ; v2.0.11.0：升级前备份（回滚用）。卸载时一起清掉，别在 Program Files 里留一堆旧代码。
 Type: filesandordirs; Name: "{app}\backup"
+; v2.1.4.0（审计 U-2）：方案专属密码 password.<方案名>.txt 是运行期由程序创建的明文凭据，
+; 不在 [Files] 清单 → Inno 卸载不会删，用户在「应用」里卸载后会把它留在 Program Files。
+Type: files; Name: "{app}\password.*.txt"
+; 配置损坏时留下的备份（config.json.bad-<时间戳>）同样是用户数据。
+Type: files; Name: "{app}\config.json.bad-*"
 
 [UninstallRun]
 Filename: "{cmd}"; Parameters: "/c ""{app}\tools\nssm.exe"" stop DrcomAutoLogin"; Flags: runhidden; RunOnceId: "StopDrcomAutoLogin"

@@ -12,8 +12,8 @@
 
 ## 改动范围
 
-- [ ] 2.x（Vega / Windows 稳定线）—— 合入 \`main\`
-- [ ] 3.0（Altair / Rust 跨平台线）—— 合入 \`dev/3.0-altair\`
+- [ ] 2.x（Vega / Windows 稳定线）—— 合入 `main`
+- [ ] 3.0（Altair / Rust 跨平台线）—— 合入 `dev/3.0-altair`
 - [ ] 仅文档 / CI / 发版流程
 
 <!-- 一条线一个 PR；不要把两条线的改动混在一起。 -->
@@ -22,13 +22,13 @@
 
 <!-- 贴命令与真实输出，不要只写「已测试」。 -->
 
-\`\`\`powershell
+```powershell
 python _smoke_static.py   # 结果：___ 项 0 失败
 python _smoke_http.py     # 结果：___ 项 0 失败
-\`\`\`
+```
 
 - [ ] 涉及服务 / 安装器 / NSSM / 升级：已在真机验证（写明机器与步骤）
-- [ ] 纯文档 / CI 改动：写明怎么验证（如 \`python .github/scripts/pr_review.py --self-test\`）
+- [ ] 纯文档 / CI 改动：写明怎么验证（如 `python .github/scripts/pr_review.py --self-test`）
 
 ## 风险与回滚
 
@@ -36,8 +36,8 @@ python _smoke_http.py     # 结果：___ 项 0 失败
 
 ## 检查清单
 
-- [ ] 没有提交真机凭据、\`logs\\\`、真机截图（AGENTS.md §5 隐私红线）
-- [ ] 版本号已按 \`docs/VERSIONING.md\` 同步（本 PR 发版时才需要）
-- [ ] 用户可见改动已更新 \`CHANGELOG.md\`
+- [ ] 没有提交真机凭据、`logs/`、真机截图（AGENTS.md §5 隐私红线）
+- [ ] 版本号已按 `docs/VERSIONING.md` 同步（本 PR 发版时才需要）
+- [ ] 用户可见改动已更新 `CHANGELOG.md`
 - [ ] 接口路径 / 字段名、服务名、安装路径没有破坏性变更（有的话在正文说明）
 - [ ] 改动过大时已在「风险与回滚」说明为什么必须一次改

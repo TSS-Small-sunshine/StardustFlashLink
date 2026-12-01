@@ -3180,7 +3180,7 @@ def _report_update_runner_result(wait_sec=0):
         )
     elif rollback == "FAIL":
         _log_upgrade("ERROR", "升级看门狗：自动回滚**失败**（{}）—— 服务现在虽然起来了，但代码可能处于"
-                              "「半新半旧」；请重新运行安装包，或在 Web UI「配置 → 自动升级」里手动回滚".format(detail))
+                              "「半新半旧」；请重新运行安装包，或在 Web UI「关于 → 更新 → 升级设置 → 版本回滚」里手动回滚".format(detail))
         _set_update_state(
             update_state="error",
             update_progress_message="自动回滚失败，建议手动回滚或重装",
@@ -3193,7 +3193,7 @@ def _report_update_runner_result(wait_sec=0):
         # 回滚没有救回来，可能要继续人工处理。绝不宣称「回滚成功」。
         _log_upgrade("ERROR", "升级看门狗：自动回滚**没有奏效**（rollback=USELESS：回滚脚本成功，"
                               "但回滚后服务仍不健康）—— 可能需要人工处理：请重新运行安装包，"
-                              "或在 Web UI「配置 → 自动升级」里手动回滚")
+                              "或在 Web UI「关于 → 更新 → 升级设置 → 版本回滚」里手动回滚")
         _set_update_state(
             update_state="error",
             update_progress_message="回滚后仍不健康，可能需要人工处理",

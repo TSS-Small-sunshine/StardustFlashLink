@@ -627,6 +627,43 @@ def api_get_status():
     return _snapshot_state()
 
 
+# ============================================================
+# 首次运行引导（OOBE，v2.1.4.0）
+# ============================================================
+def api_get_oobe():
+    """GET /api/oobe — 首次打开面板时要不要走「三步上手」引导（v2.1.4.0）。
+
+    只回答一件事：**账号 / 密码是不是还没配齐**。刻意不落任何新状态文件 ——
+    配齐了它自己就「不需要」了，删掉密码 / 重装后又会「需要」，
+    不存在「引导标记与真实配置不一致」这种只能靠用户手动清的坑。
+
+    读配置 / 读密码都可能因为模块没注入或磁盘异常失败：一律按「缺」处理并记
+    WARNING —— 引导只是提示，绝不能把 /api/oobe 打成 500 卡住首屏。
+    """
+    account = ""
+    pwd_set = False
+    try:
+        cfg = _load_config() or {}
+        account = str(cfg.get("account") or "").strip()
+    except Exception as exc:  # noqa: BLE001 —— 引导页不因读配置失败而 500
+        _log("读取配置失败（OOBE 按「未配置」处理）: %s", exc, level=logging.WARNING)
+    try:
+        pwd_set = _get_password() is not None
+    except Exception as exc:  # noqa: BLE001
+        _log("读取密码状态失败（OOBE 按「未配置」处理）: %s", exc, level=logging.WARNING)
+    reasons = []
+    if not account:
+        reasons.append("account_missing")
+    if not pwd_set:
+        reasons.append("password_missing")
+    return {
+        "needed": bool(reasons),
+        "reasons": reasons,
+        "account_set": bool(account),
+        "password_set": pwd_set,
+        "steps": ["account", "verify", "done"],
+    }
+
 def api_get_metrics(days=7):
     """GET /api/metrics — 连接质量（近 N 天）：从 logs/campus_login.log 现算。
 
@@ -1969,6 +2006,9 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             if path == "/api/status":
                 _send_json(self, 200, api_get_status())
+                return
+            if path == "/api/oobe":
+                _send_json(self, 200, api_get_oobe())
                 return
             if path == "/api/config":
                 _send_json(self, 200, api_get_config())
@@ -3382,7 +3422,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
         <div class="field">
           <label for="cfg-account">账号</label>
           <input type="text" id="cfg-account" class="cfg-lg" placeholder="学号 / 工号（纯数字）" autocomplete="off" spellcheck="false" inputmode="numeric">
-          <div class="hint">仅数字（学号 / 工号），不含运营商后缀</div>
+          <div class="hint">仅数字（学号 / 工号），不含运营商后缀；留空 = 不改已保存的账号</div>
           <div class="err" id="err-account" role="alert"></div>
         </div>
         <div class="field">
@@ -3842,6 +3882,91 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
 
 <div class="toasts" id="toasts" role="region" aria-live="polite" aria-label="通知"></div>
 
+<!-- v2.1.4.0：首次运行引导（OOBE）—— 装完第一次打开面板，三步把「账号 → 登录 → 完成」走完，
+     不用先读 README 再自己找「状态」页那张「账户与登录密码」卡。
+     只在「账号或密码还没配齐」时出现（后端 /api/oobe 判定），配好之后不再打扰；
+     「稍后再说」只隐藏本次会话（sessionStorage），下次打开仍未配齐会再出现。 -->
+<div class="update-modal oobe" id="oobe" hidden role="dialog" aria-modal="true" aria-labelledby="oobe-title">
+  <div class="update-modal-backdrop" id="oobe-backdrop"></div>
+  <div class="update-modal-card oobe-card" role="document">
+    <div class="oobe-head">
+      <div class="oobe-head-main">
+        <h2 class="oobe-title" id="oobe-title">三步开始自动登录</h2>
+        <p class="oobe-sub" id="oobe-sub">这台电脑还没配好账号与密码，填一次以后就由服务自动登录。</p>
+      </div>
+      <div class="oobe-steps" id="oobe-steps" aria-hidden="true">
+        <span class="oobe-step-dot is-on"></span>
+        <span class="oobe-step-dot"></span>
+        <span class="oobe-step-dot"></span>
+      </div>
+    </div>
+
+    <div class="oobe-body">
+      <!-- 第 1 步：账号 / 运营商 / 密码 -->
+      <div class="oobe-panel is-on" id="oobe-panel-1">
+        <div class="field">
+          <label for="oobe-account">账号（学号 / 工号）</label>
+          <input type="text" id="oobe-account" class="cfg-lg" placeholder="纯数字，例如 2023123456" autocomplete="off" spellcheck="false" inputmode="numeric">
+          <div class="hint">只填数字，不带运营商后缀</div>
+          <div class="err" id="oobe-err-account" role="alert"></div>
+        </div>
+        <div class="field">
+          <label for="oobe-suffix">运营商</label>
+          <select id="oobe-suffix">
+            <option value="">校园用户（无后缀）</option>
+            <option value="@yd">中国移动 @yd</option>
+            <option value="@dx">中国电信 @dx</option>
+            <option value="@lt">中国联通 @lt</option>
+          </select>
+          <div class="hint">选错了通常提示「账号或密码错误」或「不在营业范围」</div>
+        </div>
+        <div class="field">
+          <label for="oobe-pwd">账户登录密码</label>
+          <input type="password" id="oobe-pwd" autocomplete="new-password">
+          <div class="hint">只写进本机密码文件，不进配置文件、不上传</div>
+        </div>
+        <div class="field">
+          <label for="oobe-pwd2">再次输入密码</label>
+          <input type="password" id="oobe-pwd2" autocomplete="new-password">
+          <div class="err" id="oobe-err-pwd" role="alert"></div>
+        </div>
+      </div>
+
+      <!-- 第 2 步：保存并验证登录 -->
+      <div class="oobe-panel" id="oobe-panel-2" hidden>
+        <div class="oobe-status">
+          <span class="oobe-spinner" id="oobe-spinner" aria-hidden="true"></span>
+          <div class="oobe-status-main">
+            <div class="oobe-status-title" id="oobe-verify-title">正在保存并验证登录…</div>
+            <p class="oobe-status-desc" id="oobe-verify-desc">通常几秒内出结果；如果校园网要求先连 Wi-Fi，请确认已连上校园网。</p>
+          </div>
+        </div>
+        <div class="oobe-result" id="oobe-result" hidden role="status">
+          <div class="oobe-result-title" id="oobe-result-title"></div>
+          <p class="oobe-result-desc" id="oobe-result-desc"></p>
+        </div>
+      </div>
+
+      <!-- 第 3 步：完成 -->
+      <div class="oobe-panel" id="oobe-panel-3" hidden>
+        <div class="oobe-done-mark" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5 9.5 17.5 19.5 6.8"/></svg>
+        </div>
+        <div class="oobe-status-title">已经配置好，服务会持续自动登录</div>
+        <p class="oobe-status-desc">以后断线会自动重连；想改账号 / 密码，就在「状态」页那张「账户与登录密码」卡里改。</p>
+      </div>
+    </div>
+
+    <div class="oobe-foot">
+      <button class="btn btn-secondary" id="oobe-skip" type="button">稍后再说</button>
+      <div class="oobe-foot-main">
+        <button class="btn btn-secondary" id="oobe-retry" type="button" hidden>重新验证</button>
+        <button class="btn" id="oobe-next" type="button">下一步</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- v1.3 新增：升级历史弹窗（默认隐藏，由 JS 控制） -->
 <div id="update-history-modal" class="update-modal" hidden role="dialog" aria-modal="true" aria-labelledby="update-history-title">
   <div class="update-modal-backdrop" id="update-history-backdrop"></div>
@@ -3949,6 +4074,56 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   color: var(--accent); font-weight: 500; text-decoration: none;
 }
 .changelog-link:hover { text-decoration: underline; }
+
+/* ============================================================
+   v2.1.4.0：首次运行引导（OOBE）—— 复用上面弹窗的亚克力底与外层动画，
+   只补卡片宽度 / 步骤点 / 内边距，不引入第二套视觉语言
+   ============================================================ */
+.oobe-card { width: min(560px, 100%); max-height: 88vh; overflow: auto; }
+.oobe-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 16px;
+  padding: 22px 24px 0;
+}
+.oobe-title { margin: 0; font-size: 19px; font-weight: 600; color: var(--text-strong); letter-spacing: -0.01em; }
+.oobe-sub { margin: 8px 0 0; font-size: 13px; color: var(--text-2); line-height: 1.5; }
+.oobe-steps { display: flex; gap: 7px; padding-top: 8px; flex: none; }
+.oobe-step-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--fill-2);
+  transition: background-color 0.2s ease, transform 0.2s ease;
+}
+.oobe-step-dot.is-on { background: var(--accent); transform: scale(1.15); }
+.oobe-body { padding: 18px 24px 4px; }
+.oobe-panel[hidden] { display: none; }
+.oobe-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 16px 24px 22px;
+}
+/* .btn 自己是 inline-flex，会覆盖 hidden 属性的 display:none —— 引导页的
+   「重新验证 / 下一步」按步骤切换显示，必须显式尊重 hidden。 */
+.oobe .btn[hidden] { display: none; }
+.oobe-foot-main { display: flex; gap: 10px; }
+.oobe-status { display: flex; align-items: flex-start; gap: 14px; }
+.oobe-spinner {
+  flex: none; width: 18px; height: 18px; margin-top: 2px;
+  border: 2px solid var(--accent-soft); border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: oobeSpin 0.9s linear infinite;
+}
+@keyframes oobeSpin { to { transform: rotate(360deg); } }
+.oobe-status-title { font-size: 15px; font-weight: 600; color: var(--text-strong); }
+.oobe-status-desc { margin: 6px 0 0; font-size: 13px; color: var(--text-2); line-height: 1.5; }
+.oobe-result { margin-top: 16px; padding: 12px 14px; border-radius: var(--r-md); background: var(--fill); }
+.oobe-result-title { font-size: 13.5px; font-weight: 600; color: var(--text-strong); }
+.oobe-result-desc { margin: 6px 0 0; font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+.oobe-result.is-error { background: var(--err-fill); }
+.oobe-result.is-error .oobe-result-title { color: var(--err); }
+.oobe-done-mark {
+  width: 56px; height: 56px; margin: 6px auto 14px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--ok-fill); color: var(--ok);
+}
+#oobe-panel-3 { text-align: center; padding-bottom: 6px; }
 </style>
 
 <script>
@@ -4140,6 +4315,8 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     savePassword: function (pwd) { return postJson('/api/password', { password: pwd }); },
     /* v2.1.3.0：账号 / 运营商 / 密码一次存（scope=current 状态页；scope=profile 方案） */
     saveCredentials: function (body) { return postJson('/api/credentials', body || {}); },
+    /* v2.1.4.0：首次运行引导（OOBE）判定 —— 只读，按「账号 / 密码是否配齐」回答 */
+    oobe: getJson.bind(null, '/api/oobe'),
     restart: function () { return postJson('/api/restart'); }
   };
 
@@ -4533,6 +4710,15 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     };
   }
 
+  /* v2.1.4.0（审计 W-2）：只收集「关于 → 升级设置」折叠区的三项（后端按白名单合并） */
+  function collectUpdateSettings() {
+    return {
+      auto_update_enabled: $('cfg-auto-update-enabled').checked,
+      update_check_interval_hours: parseInt($('cfg-update-interval').value, 10),
+      update_min_free_disk_mb: parseInt($('cfg-update-disk').value, 10)
+    };
+  }
+
   /* 纯前端校验，不通过则不发请求 */
   function validateConfig() {
     var ok = true;
@@ -4571,7 +4757,10 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       return;
     }
     if (btn) btn.disabled = true;
-    API.saveConfig(collectConfig()).then(function (r) {
+    /* v2.1.4.0（审计 W-2）：关于页的「保存升级设置」只该提交升级三项。
+       以前整表 collectConfig() 一起发：没打开过配置页时 host / port / timeout / ui_port
+       都是空 → 后端校验必 400，「新装用户先开自动升级」这条路根本走不通。 */
+    API.saveConfig(skipValidate ? collectUpdateSettings() : collectConfig()).then(function (r) {
       if (r && r.ok) {
         toast('配置已保存', 'success');
         text($('config-state'), '已保存 · ' + nowClock());
@@ -4610,7 +4799,15 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
           if (!p1) { setFieldError('pwd-new', 'err-pwd', '要改密码的话密码不能为空'); return; }
           if (p1 !== p2) { setFieldError('pwd-confirm', 'err-pwd', '两次输入的账户登录密码不一致'); return; }
         }
-        var body = { scope: 'current', account: account, suffix: suffix };
+        /* v2.1.4.0（审计 W-1）：账号框留空 = 不改账号。
+           以前空值也照样提交 → 把已保存的账号 / 运营商覆盖成空串（静默清空，
+           下一轮周期检查就因「账号未设置」跳过登录）。 */
+        if (!account && !p1) {
+          setFieldError('pwd-new', 'err-pwd', '没有要保存的内容：请填账号或密码');
+          return;
+        }
+        var body = { scope: 'current' };
+        if (account) { body.account = account; body.suffix = suffix; }
         if (p1) body.password = p1;
         pwdBtn.disabled = true;
         API.saveCredentials(body).then(function (r) {
@@ -4942,6 +5139,231 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     bindLogoFallback($('about-logo'), 40);
   }
 
+  /* ============================================================
+     分区 8 · 首次运行引导（OOBE，v2.1.4.0）
+     ------------------------------------------------------------
+     装完第一次打开面板的人，不该先读 README 才知道「账号 / 密码填哪」。
+     这里用「三步」把最短成功路径走完：填账号密码 → 保存并验证登录 → 完成。
+     判定交给后端 /api/oobe（账号或密码缺一 = 需要引导）：
+       - 不落任何新状态文件 —— 配齐了自然不再出现，删密码 / 重装又会出现；
+       - 「稍后再说」只在本标签页会话内隐藏（sessionStorage），不改配置；
+       - 第 2 步失败可原地重试，退出去也能在「状态」页那张卡里手改。
+     ============================================================ */
+  var OOBE_DISMISS_KEY = 'drcom-oobe-dismissed';
+  var OOBE_VERIFY_MS = 30000;
+  var oobeStep = 1;
+  var oobeTimer = null;
+  var oobeDeadline = 0;
+  var oobeBaselineCheckAt = null;
+
+  function oobeSetStep(step) {
+    oobeStep = step;
+    [1, 2, 3].forEach(function (n) {
+      var panel = $('oobe-panel-' + n);
+      if (panel) panel.hidden = (n !== step);
+    });
+    var dots = document.querySelectorAll('#oobe-steps .oobe-step-dot');
+    for (var i = 0; i < dots.length; i++) {
+      dots[i].className = 'oobe-step-dot' + (i < step ? ' is-on' : '');
+    }
+    var skip = $('oobe-skip');
+    var next = $('oobe-next');
+    var retry = $('oobe-retry');
+    if (skip) skip.textContent = (step === 3) ? '关闭' : '稍后再说';
+    if (retry) retry.hidden = (step !== 2);
+    if (next) {
+      next.hidden = (step === 2);
+      next.textContent = (step === 3) ? '完成' : '下一步';
+    }
+    text($('oobe-sub'), step === 1
+      ? '这台电脑还没配好账号与密码，填一次以后就由服务自动登录。'
+      : (step === 2
+          ? '正在用刚保存的账号试一次登录，成功后自动登录就配好了。'
+          : '配置已经生效，之后开机与断线都会自动重连。'));
+  }
+
+  function oobePrefill() {
+    API.status().then(function (s) {
+      if (!s || oobeStep !== 1) return;
+      var acc = String(s.current_account || '');
+      if (!acc) return;
+      var suffix = '';
+      var at = acc.indexOf('@');
+      if (at > 0) {
+        suffix = acc.slice(at);
+        acc = acc.slice(0, at);
+      }
+      var accEl = $('oobe-account');
+      var sufEl = $('oobe-suffix');
+      if (accEl && !accEl.value) accEl.value = acc;
+      if (sufEl && suffix) sufEl.value = suffix;
+    }).catch(function () { /* 预填失败不影响手填 */ });
+  }
+
+  function oobeOpen() {
+    var el = $('oobe');
+    if (!el || !el.hidden) return;
+    oobeSetStep(1);
+    var accEl = $('oobe-account');
+    var p1 = $('oobe-pwd');
+    var p2 = $('oobe-pwd2');
+    if (accEl) accEl.value = '';
+    if (p1) p1.value = '';
+    if (p2) p2.value = '';
+    text($('oobe-err-account'), '');
+    text($('oobe-err-pwd'), '');
+    var result = $('oobe-result');
+    if (result) { result.hidden = true; result.className = 'oobe-result'; }
+    openModal(el, accEl);
+    oobePrefill();
+  }
+
+  function oobeClose(dismiss) {
+    if (oobeTimer) { clearInterval(oobeTimer); oobeTimer = null; }
+    var el = $('oobe');
+    if (el) closeModal(el);
+    if (dismiss) {
+      try { sessionStorage.setItem(OOBE_DISMISS_KEY, '1'); } catch (e) { /* 隐私模式忽略 */ }
+    }
+  }
+
+  function oobeSubmit() {
+    var accEl = $('oobe-account');
+    var account = accEl ? accEl.value.trim() : '';
+    var suffix = $('oobe-suffix') ? $('oobe-suffix').value : '';
+    var p1 = $('oobe-pwd') ? $('oobe-pwd').value : '';
+    var p2 = $('oobe-pwd2') ? $('oobe-pwd2').value : '';
+    text($('oobe-err-account'), '');
+    text($('oobe-err-pwd'), '');
+    if (!account) {
+      setFieldError('oobe-account', 'oobe-err-account', '请先填账号（学号 / 工号）');
+      return;
+    }
+    if (!isIntString(account)) {
+      setFieldError('oobe-account', 'oobe-err-account', '账号只能是数字（学号 / 工号）');
+      return;
+    }
+    if (!p1) {
+      setFieldError('oobe-pwd', 'oobe-err-pwd', '请填账户登录密码');
+      return;
+    }
+    if (p1 !== p2) {
+      setFieldError('oobe-pwd2', 'oobe-err-pwd', '两次输入的密码不一致');
+      return;
+    }
+    var btn = $('oobe-next');
+    if (btn) btn.disabled = true;
+    API.saveCredentials({ scope: 'current', account: account, suffix: suffix, password: p1 }).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || '保存失败');
+      if ($('oobe-pwd')) $('oobe-pwd').value = '';
+      if ($('oobe-pwd2')) $('oobe-pwd2').value = '';
+      oobeVerify();
+    }).catch(function (err) {
+      setFieldError('oobe-pwd', 'oobe-err-pwd', (err && err.message) || '保存失败');
+    }).then(function () { if (btn) btn.disabled = false; });
+  }
+
+  function oobeVerify() {
+    if (oobeTimer) { clearInterval(oobeTimer); oobeTimer = null; }
+    oobeSetStep(2);
+    oobeBaselineCheckAt = null;
+    var spinner = $('oobe-spinner');
+    if (spinner) spinner.hidden = false;
+    text($('oobe-verify-title'), '正在保存并验证登录…');
+    text($('oobe-verify-desc'), '通常几秒内出结果；如果校园网要求先连 Wi-Fi，请确认已连上校园网。');
+    var result = $('oobe-result');
+    if (result) { result.hidden = true; result.className = 'oobe-result'; }
+    oobeDeadline = Date.now() + OOBE_VERIFY_MS;
+    API.status().then(function (s) {
+      oobeBaselineCheckAt = (s && s.last_check_at) || '';
+      return API.login();
+    }).then(function (r) {
+      if (r && r.triggered === false) {
+        text($('oobe-verify-desc'), '服务正在跑这一轮检查，正在等它的结果…');
+      }
+    }).catch(function (err) {
+      oobeFail('触发登录失败：' + ((err && err.message) || '请求失败'));
+    });
+    oobeTimer = setInterval(oobePoll, 1200);
+    oobePoll();
+  }
+
+  function oobePoll() {
+    if (oobeStep !== 2) return;
+    if (Date.now() > oobeDeadline) {
+      oobeFail('等了 30 秒还没拿到登录结果');
+      return;
+    }
+    API.status().then(function (s) {
+      if (!s || oobeStep !== 2) return;
+      if (s.online === true) { oobeDone(); return; }
+      if (s.last_login_success === false
+          && s.last_check_at && s.last_check_at !== oobeBaselineCheckAt
+          && s.login_in_progress !== true) {
+        oobeFail(String(s.last_error || '登录没有成功'));
+      }
+    }).catch(function () { /* 轮询失败不算失败：等下一跳 */ });
+  }
+
+  function oobeFail(msg) {
+    if (oobeTimer) { clearInterval(oobeTimer); oobeTimer = null; }
+    var spinner = $('oobe-spinner');
+    if (spinner) spinner.hidden = true;
+    text($('oobe-verify-title'), '这次没有验证成功');
+    text($('oobe-verify-desc'), '账号 / 密码 / 运营商可能有一项不对；也可以先跳过，稍后在「状态」页那张卡里改。');
+    var result = $('oobe-result');
+    var title = $('oobe-result-title');
+    var desc = $('oobe-result-desc');
+    if (result) { result.hidden = false; result.className = 'oobe-result is-error'; }
+    text(title, msg);
+    text(desc, '详细原因同时写进了日志；点「重新验证」可以再试一次。');
+  }
+
+  function oobeDone() {
+    if (oobeTimer) { clearInterval(oobeTimer); oobeTimer = null; }
+    if (oobeStep === 3) return;
+    var spinner = $('oobe-spinner');
+    if (spinner) spinner.hidden = true;
+    oobeSetStep(3);
+    try { sessionStorage.removeItem(OOBE_DISMISS_KEY); } catch (e) { /* 忽略 */ }
+    loadConfig();
+    pollStatus();
+  }
+
+  function oobeMaybeShow() {
+    var dismissed = false;
+    try { dismissed = sessionStorage.getItem(OOBE_DISMISS_KEY) === '1'; } catch (e) { /* 忽略 */ }
+    if (dismissed) return;
+    API.oobe().then(function (r) {
+      if (!r || !r.needed) return;
+      var el = $('oobe');
+      if (el && el.hidden) oobeOpen();
+    }).catch(function () { /* 读不到就不打扰首屏 */ });
+  }
+
+  function bindOobe() {
+    var next = $('oobe-next');
+    if (next) next.addEventListener('click', function () {
+      if (oobeStep === 3) {
+        oobeClose(false);
+        toast('已配置完成，之后会自动登录', 'success');
+        return;
+      }
+      if (oobeStep === 2) return;
+      oobeSubmit();
+    });
+    var retry = $('oobe-retry');
+    if (retry) retry.addEventListener('click', oobeVerify);
+    var skip = $('oobe-skip');
+    if (skip) skip.addEventListener('click', function () { oobeClose(true); });
+    var backdrop = $('oobe-backdrop');
+    if (backdrop) backdrop.addEventListener('click', function () { oobeClose(true); });
+    document.addEventListener('keydown', function (ev) {
+      var el = $('oobe');
+      if (ev.key === 'Escape' && el && !el.hidden) oobeClose(true);
+    });
+  }
+
   function boot() {
     bindBrand();
     bindTheme();
@@ -4952,6 +5374,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     bindAbout();
     bindAboutUpdate();
     bindUpdate();
+    bindOobe();
 
     startStatusPolling();
     /* v2.1.3.13（P3-13）：日志轮询不在 boot 启动 —— 只在「日志」页可见时轮询
@@ -4960,11 +5383,15 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     loadAbout();
     renderAboutUpdate();   /* 启动就把「更新」块的结论填上，切到「关于」不该先看到一排「-」 */
     loadAboutLog();        /* 升流小窗也一起读，省得用户点一下才看见内容 */
-    /* v2.1.2.0：密码徽标现在挂在主页那张「账户与登录密码」卡上，
-       不能等用户点开「配置」页才更新（以前只在 loadConfig 里刷）。 */
-    API.config().then(function (c) {
-      if (c && c.password_status) setPwdBadge(c.password_status);
-    }).catch(function () { /* 读不到就保持「状态未知」 */ });
+    /* v2.1.4.0（审计 W-1/W-2）：boot 必须先把配置灌进表单。
+       以前只有「切到配置页」才 loadConfig()，而状态页凭据卡 / 关于页升级设置
+       直接读这些表单 → 一打开页面就保存，账号、运营商、升级设置全是空值：
+       账号被清空（自动登录停摆）、升级设置必然 400。
+       现在首屏统一灌一次（顺带刷新密码徽标），用户不切页也能从正确状态开始。 */
+    loadConfig();
+
+    /* v2.1.4.0：首屏渲染完再问一次「要不要引导」，不挡首屏、不打断状态轮询 */
+    oobeMaybeShow();
 
     setInterval(tickCountdown, 1000);
     setInterval(function () {

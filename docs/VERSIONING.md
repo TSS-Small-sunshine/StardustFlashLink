@@ -44,7 +44,7 @@ VERSION_FULL = "2.0.4.0 Sirius"   # 展示串：安装器标题 / Web UI 徽章 
 | 位置 | 要改什么 |
 | --- | --- |
 | `version.py` | `VERSION` / `CODENAME` / `CODENAME_CN` / `VERSION_FULL` |
-| `packaging/setup.iss` | `MyAppVersion`、`MyAppCodename`（NSSM 服务描述） |
+| `packaging/setup.iss` | `MyAppVersion`、`MyAppCodename`（进安装器 `AppVerName` 显示名；NSSM 服务描述只含版本号、不含代号） |
 | `联网_service.py` | 文件头 docstring |
 | `install.bat` / `uninstall.bat` | 标题行 |
 | `CHANGELOG.md` | 在最上方新增本版段落 |

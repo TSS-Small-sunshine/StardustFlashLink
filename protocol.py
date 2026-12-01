@@ -749,7 +749,7 @@ def run_once(reason):
             # v2.0.14.0（P1-7）：账号没填就**别拿空用户名去认证** —— 记一条清楚的中文提示、
             # 不计退避（属于「还没配置好」，不是网络问题），与下面的「密码未设置」同等对待 ✓。
             if not str(account or "").strip():
-                _log("账号未设置，跳过登录。请在 Web UI 的「配置 → 账户」里填写学号 / 工号。",
+                _log("账号未设置，跳过登录。请在 Web UI 的「状态 → 账户与登录密码」卡里填写学号 / 工号（首次打开会自动出现三步引导）。",
                      level=logging.WARNING)
                 _set_state(last_error="账号未设置")
                 return

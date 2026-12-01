@@ -3,7 +3,7 @@ chcp 65001 >nul
 setlocal EnableDelayedExpansion
 
 REM ============================================================
-REM   uninstall.bat - 移除 星尘闪连 (Stardust Flash Link) 服务 (v2.1.3.17)
+REM   uninstall.bat - 移除 星尘闪连 (Stardust Flash Link) 服务 (v2.1.4.0)
 REM   编码: UTF-8（无 BOM）+ 首行 chcp 65001 —— cmd 才能正确显示中文。
 REM   ⚠️ 不要给本文件加 BOM：BOM 会变成第一行的字节，首行 @echo off 成为乱码命令，
 REM      cmd 会先报错或回显命令行，脚本行为全乱（实测过，不要加）。
@@ -36,7 +36,7 @@ set "CHECK_BACKUP=!CHECK_DIR!\backup"
 
 echo.
 echo ============================================================
-echo   星尘闪连 (Stardust Flash Link) 卸载 - 只读预览 (v2.1.3.17)
+echo   星尘闪连 (Stardust Flash Link) 卸载 - 只读预览 (v2.1.4.0)
 echo   本预览不需要管理员权限，也不会修改任何东西
 echo ============================================================
 echo   脚本目录: !CHECK_DIR!
@@ -139,7 +139,7 @@ set "LOG_DIR=!SCRIPT_DIR!\logs"
 
 echo.
 echo ============================================================
-echo   星尘闪连 (Stardust Flash Link) 服务 - 卸载 (v2.1.3.17)
+echo   星尘闪连 (Stardust Flash Link) 服务 - 卸载 (v2.1.4.0)
 echo ============================================================
 echo   脚本目录: !SCRIPT_DIR!
 echo ============================================================
@@ -211,6 +211,7 @@ echo ============================================================
 echo   是否同时删除以下用户数据?
 echo     - config.json     (运行配置)
 echo     - password.txt    (校园网密码)
+echo     - password.<方案名>.txt  (各配置方案的专属密码，存在才删)
 echo     - logs\           (所有日志)
 echo     - backup\         (升级备份目录，里面也有一份 config.json 副本)
 echo.
@@ -228,6 +229,11 @@ echo.
 if "!REMOVE_DATA!"=="1" (
     if exist "!SCRIPT_DIR!\config.json" del /F /Q "!SCRIPT_DIR!\config.json"
     if exist "!SCRIPT_DIR!\password.txt" del /F /Q "!SCRIPT_DIR!\password.txt"
+    REM v2.1.4.0（审计 U-2）：方案专属密码 password.<方案名>.txt 也是明文凭据（AGENTS §5 / I6）。
+    REM 以前只删公共 password.txt —— 用户勾了「一并删除用户数据」，安装目录里却还留着他的明文密码。
+    if exist "!SCRIPT_DIR!\password.*.txt" del /F /Q "!SCRIPT_DIR!\password.*.txt"
+    REM 配置损坏时留下的备份（config.json.bad-<时间戳>）同样是用户数据，一起删。
+    if exist "!SCRIPT_DIR!\config.json.bad-*" del /F /Q "!SCRIPT_DIR!\config.json.bad-*"
     if exist "!LOG_DIR!" rd /s /q "!LOG_DIR!"
     REM 审计 J2（v2.1.3.15）：自动升级每次都会把 config.json 副本备份进 backup\ 目录，
     REM 只删根目录配置会把它留下 → 一并删除整个备份目录（保留分支不删，只提示）。
@@ -237,6 +243,7 @@ if "!REMOVE_DATA!"=="1" (
     echo [INFO] 用户数据已保留
     if exist "!SCRIPT_DIR!\config.json" echo        - !SCRIPT_DIR!\config.json
     if exist "!SCRIPT_DIR!\password.txt" echo       - !SCRIPT_DIR!\password.txt
+    if exist "!SCRIPT_DIR!\password.*.txt" echo     - !SCRIPT_DIR!\password.<方案名>.txt (方案专属密码)
     if exist "!LOG_DIR!" echo                       - !LOG_DIR!\
     if exist "!SCRIPT_DIR!\backup" echo [WARN] 备份目录里也有 config.json 副本: !SCRIPT_DIR!\backup\
     if exist "!SCRIPT_DIR!\backup" echo [WARN] 如需彻底删除配置，请手动删除上述备份目录
