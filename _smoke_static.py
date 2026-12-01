@@ -5534,7 +5534,7 @@ for _rel in ("password.txt", "config.json", "logs/campus_login.log",
 import version
 iss = pathlib.Path("packaging/setup.iss").read_text(encoding="utf-8", errors="replace")
 check("版本一致 version.py vs setup.iss", ('#define MyAppVersion "%s"' % version.VERSION) in iss)
-check("版本 = 2.1.3.17", version.VERSION == "2.1.3.17", version.VERSION)
+check("版本 = 2.1.4.0", version.VERSION == "2.1.4.0", version.VERSION)
 check("v2.1.0.0 代号跟着版本线走（2.1 = Vega 织女星，且 setup.iss 同步）",
       version.VERSION.startswith("2.1.") and version.CODENAME == "Vega"
       and version.CODENAME_CN == "织女星" and '#define MyAppCodename "Vega"' in iss,
@@ -5744,6 +5744,120 @@ check("发布说明模板：仍由占位符渲染，不写死版本号（每次�
       "{{VERSION}}" in _notes_v216 and "{{CODENAME_CN}}" in _notes_v216
       and "{{SHA256}}" in _notes_v216 and "{{COMPARE_URL}}" in _notes_v216
       and version.VERSION not in _notes_v216)
+
+
+# ============================================================
+# v2.1.4.0（2026-12-01）：首次运行引导（OOBE）+ 审计 W-1/W-2 + 卸载漏删方案密码（U-2）
+#   本段全部断言「行为 / 结构」，不是只 grep 一句话：
+#   - OOBE：真调 api_get_oobe() 四种状态（缺账号 / 缺密码 / 齐全 / 读盘异常）；
+#   - W-1：boot 必须先 loadConfig()（否则状态页凭据卡一保存就清空账号），
+#          且凭据卡「账号留空 = 不改账号」不再提交空账号；
+#   - W-2：关于页「保存升级设置」只提交升级三项（不再整表提交必 400）；
+#   - U-2：卸载 Y 分支与安装器 [UninstallDelete] 都要删 password.<方案名>.txt。
+# ============================================================
+_page_v214 = pathlib.Path("web_api.py").read_text(encoding="utf-8", errors="replace")
+_uinst_v214 = pathlib.Path("uninstall.bat").read_text(encoding="utf-8", errors="replace")
+_iss_v214 = pathlib.Path("packaging/setup.iss").read_text(encoding="utf-8", errors="replace")
+
+# —— ① OOBE：前端结构与接口接线 ——
+_oobe_ids = ("id=\"oobe\"", "id=\"oobe-backdrop\"", "id=\"oobe-account\"",
+             "id=\"oobe-suffix\"", "id=\"oobe-pwd\"", "id=\"oobe-pwd2\"",
+             "id=\"oobe-next\"", "id=\"oobe-skip\"", "id=\"oobe-retry\"",
+             "id=\"oobe-panel-2\"", "id=\"oobe-panel-3\"")
+check("v2.1.4.0 OOBE：三步引导的 DOM 齐全（账号 / 验证 / 完成 + 跳过 / 重试）",
+      all(_x in _page_v214 for _x in _oobe_ids),
+      str([_x for _x in _oobe_ids if _x not in _page_v214]))
+check("v2.1.4.0 OOBE：前端用 /api/oobe 判定、API 客户端有 oobe() 入口",
+      "oobe: getJson.bind(null, '/api/oobe')" in _page_v214
+      and "API.oobe()" in _page_v214)
+check("v2.1.4.0 OOBE：boot 里真的会问一次（不是只写了函数没人调）",
+      "oobeMaybeShow();" in _page_v214
+      and _page_v214.find("oobeMaybeShow();") > _page_v214.find("function boot()"))
+check("v2.1.4.0 OOBE：样式复用弹窗体系（.oobe-card / 步骤点 / 转圈动画都有定义）",
+      ".oobe-card" in _page_v214 and ".oobe-step-dot" in _page_v214
+      and "@keyframes oobeSpin" in _page_v214)
+check("v2.1.4.0 OOBE：按步骤切换的按钮尊重 hidden（.btn 的 inline-flex 会覆盖 UA 的 display:none）",
+      ".oobe .btn[hidden] { display: none; }" in _page_v214)
+
+# —— ② OOBE 后端判定：四种状态都测行为（含读盘异常不许 500）——
+import web_api as _wa_v214  # noqa: E402
+_v214_saved_cfg = getattr(_wa_v214, "_load_config", None)
+_v214_saved_pwd = getattr(_wa_v214, "_get_password", None)
+_v214_saved_logger = getattr(_wa_v214, "logger", None)
+
+
+def _v214_boom(*_a, **_k):
+    raise RuntimeError("模拟磁盘异常")
+
+
+try:
+    _wa_v214.logger = None   # 保证异常路径走「logger 未注入」分支，不依赖日志系统
+    _wa_v214._load_config = lambda: {"account": ""}
+    _wa_v214._get_password = lambda: None
+    _o_none = _wa_v214.api_get_oobe()
+    _wa_v214._load_config = lambda: {"account": "2023123456"}
+    _wa_v214._get_password = lambda: "#Demo-Pwd-0000#"
+    _o_full = _wa_v214.api_get_oobe()
+    _wa_v214._load_config = lambda: {"account": "2023123456"}
+    _wa_v214._get_password = lambda: None
+    _o_nopwd = _wa_v214.api_get_oobe()
+    _wa_v214._load_config = _v214_boom
+    _wa_v214._get_password = _v214_boom
+    _o_broken = _wa_v214.api_get_oobe()
+finally:
+    if _v214_saved_cfg is not None:
+        _wa_v214._load_config = _v214_saved_cfg
+    if _v214_saved_pwd is not None:
+        _wa_v214._get_password = _v214_saved_pwd
+    _wa_v214.logger = _v214_saved_logger
+
+check("v2.1.4.0 OOBE：账号 / 密码都缺 → needed=true，两个原因都在",
+      (_o_none.get("needed"), sorted(_o_none.get("reasons") or []))
+      == (True, ["account_missing", "password_missing"]), repr(_o_none))
+check("v2.1.4.0 OOBE：账号 + 密码齐全 → needed=false（配好就不打扰）",
+      (_o_full.get("needed"), _o_full.get("account_set"), _o_full.get("password_set"))
+      == (False, True, True), repr(_o_full))
+check("v2.1.4.0 OOBE：只缺密码 → 只要 password_missing（引导页可只补密码）",
+      (_o_nopwd.get("needed"), _o_nopwd.get("reasons"))
+      == (True, ["password_missing"]), repr(_o_nopwd))
+check("v2.1.4.0 OOBE：读配置 / 读密码抛异常 → 按「未配置」处理且不抛（接口不许 500）",
+      (_o_broken.get("needed"), _o_broken.get("account_set")) == (True, False), repr(_o_broken))
+check("v2.1.4.0 OOBE：GET /api/oobe 路由已接（不是只有函数）",
+      'if path == "/api/oobe":' in _page_v214)
+
+# —— ③ 审计 W-1（P1）：boot 先灌配置 + 凭据卡不再提交空账号 ——
+_boot_body = ""
+_boot_at = _page_v214.find("function boot() {")
+if _boot_at != -1:
+    _boot_body = _page_v214[_boot_at:_boot_at + 4000]
+check("v2.1.4.0 W-1：boot() 里先 loadConfig()（状态页凭据卡 / 关于页升级设置不再读到空表单）",
+      "loadConfig();" in _boot_body and "API.config().then" not in _boot_body,
+      _boot_body[:200])
+check("v2.1.4.0 W-1：凭据卡「账号留空 = 不改账号」（空账号 / 空后缀不进请求体）",
+      "if (!account && !p1) {" in _page_v214
+      and "if (account) { body.account = account; body.suffix = suffix; }" in _page_v214
+      and "留空 = 不改已保存的账号" in _page_v214)
+
+# —— ④ 审计 W-2（P2）：关于页「保存升级设置」只提交升级三项 ——
+check("v2.1.4.0 W-2：关于页保存升级设置只提交三项（不再整表提交 → 必 400）",
+      "collectUpdateSettings" in _page_v214
+      and "API.saveConfig(skipValidate ? collectUpdateSettings() : collectConfig())" in _page_v214)
+
+# —— ⑤ 审计 U-2（P1 隐私）：卸载一并删除方案专属密码 + 损坏配置备份 ——
+_u214_parts = _uinst_v214.split('if "!REMOVE_DATA!"=="1" (', 1)
+_u214_y = _u214_parts[1] if len(_u214_parts) == 2 else ""
+check("v2.1.4.0 U-2：uninstall.bat 的 Y 分支删除 password.*.txt（方案专属明文密码不留）",
+      'if exist "!SCRIPT_DIR!\\password.*.txt" del /F /Q "!SCRIPT_DIR!\\password.*.txt"' in _u214_y,
+      _u214_y[-160:])
+check("v2.1.4.0 U-2：Y 分支同时删 config.json.bad-*（损坏配置备份也是用户数据）",
+      "config.json.bad-*" in _u214_y and "del /F /Q" in _u214_y)
+check("v2.1.4.0 U-2：删除清单提示里点明 password.<方案名>.txt（用户知道自己勾的是删什么）",
+      "password.<方案名>.txt" in _uinst_v214)
+_u214_ud = _iss_v214.split("[UninstallDelete]", 1)
+_u214_ud = _u214_ud[1].split("[UninstallRun]", 1)[0] if len(_u214_ud) == 2 else ""
+check("v2.1.4.0 U-2：安装器 [UninstallDelete] 登记 password.*.txt 与 config.json.bad-*",
+      'Name: "{app}\\password.*.txt"' in _u214_ud
+      and 'Name: "{app}\\config.json.bad-*"' in _u214_ud, _u214_ud[-160:])
 
 print("\n结果：%d 项失败 / %d 项检查" % (len(FAILS), TOTAL[0]))
 sys.exit(1 if FAILS else 0)
