@@ -1126,6 +1126,96 @@ pub fn run_selfcheck() -> (String, String) {
     (kind.to_string(), format!("{}\n\n结果：{} 项失败", lines.join("\n"), failed))
 }
 
+// ── v3.0 OOBE（首次运行引导，preview.8）────────────────────────────────────────
+//
+// 与 2.x（v2.1.4.0 的 `GET /api/oobe` + 三步引导）**同一口径**：
+//   账号或密码缺一 → 需要引导；配好之后自然不再出现（**不落任何「已完成」标记** ✓）。
+// 界面只负责填与显示；校验 / 保存 / 验证登录全在这里的纯函数里（R7 ✓，可单测 ✓）。
+
+/// 首次运行引导要显示的数据（**密码永不回显** ✓）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct OobeState {
+    pub needed: bool,
+    pub account: String,
+    pub suffix: String,
+}
+
+/// 是否需要引导：**账号或密码缺一**就要 ✓（纯函数，单测覆盖）。
+pub fn oobe_needed_of(cfg: &Config, password_set: bool) -> bool {
+    !cfg.account_configured() || !password_set
+}
+
+/// 读配置 / 密码读一遍 → 引导页初值 ✓（只读，不写盘）。
+pub fn oobe_view() -> OobeState {
+    let cfg = drcom_core::legacy::load_config_or_default().config;
+    OobeState {
+        needed: oobe_needed_of(&cfg, drcom_core::password::is_set()),
+        account: cfg.account.clone(),
+        suffix: cfg.suffix.clone(),
+    }
+}
+
+/// 引导页第 1 步的校验（纯函数）：`Ok(规范化后的后缀)` 或 `Err(可读中文)`。
+pub fn oobe_validate(
+    account: &str,
+    suffix: &str,
+    password: &str,
+    password2: &str,
+) -> Result<String, String> {
+    let account = account.trim();
+    if account.is_empty() {
+        return Err("请先填账号（学号 / 工号）".to_string());
+    }
+    if !account.chars().all(|ch| ch.is_ascii_digit()) {
+        return Err("账号只能是数字（学号 / 工号），不带运营商后缀".to_string());
+    }
+    let suffix = suffix.trim().to_string();
+    if !matches!(suffix.as_str(), "" | "@yd" | "@dx" | "@lt") {
+        return Err("运营商后缀只能是「校园（无）/ @yd / @dx / @lt」之一".to_string());
+    }
+    if password.is_empty() {
+        return Err("请填账户登录密码".to_string());
+    }
+    if password != password2 {
+        return Err("两次输入的密码不一致".to_string());
+    }
+    Ok(suffix)
+}
+
+/// 引导页「下一步」：保存账号 / 运营商 / 密码 → 立刻用新凭据跑一次检查 ✓
+pub fn oobe_submit(
+    account: &str,
+    suffix: &str,
+    password: &str,
+    password2: &str,
+) -> (String, String) {
+    let suffix = match oobe_validate(account, suffix, password, password2) {
+        Ok(value) => value,
+        Err(error) => return ("danger".to_string(), error),
+    };
+    let base = drcom_core::legacy::load_config_or_default().config;
+    let mut input = FormInput::from_config(&base);
+    input.account = account.trim().to_string();
+    input.suffix = suffix;
+    input.password = password.to_string();
+    let (kind, text) = settings_save(&input);
+    if kind != "ok" {
+        return (kind, text);
+    }
+    let (kind, text) = run_check();
+    if kind == "ok" {
+        (
+            "ok".to_string(),
+            format!("验证通过 ✓\n{}\n以后开机会自动登录；想改账号 / 密码随时点「打开设置」✓", text),
+        )
+    } else {
+        (
+            "warn".to_string(),
+            format!("已保存，但这次验证没有成功：\n{}\n\n改完再点「下一步」重试，或先跳过、稍后在设置里改 ✓", text),
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1937,6 +2027,51 @@ mod tests {
         assert!(err.contains("没有找到") || err.contains("update backups"), "{}", err);
         assert_eq!(std::fs::read(&gui).unwrap(), ui_fake_exe(b"OLD-GUI"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+
+    // ── v3.0 OOBE（preview.8）：引导页的纯函数断言 ──
+
+    #[test]
+    fn oobe_is_needed_until_both_account_and_password_are_ready() {
+        let mut cfg = Config::default();
+        assert!(oobe_needed_of(&cfg, false), "账号与密码都缺 → 需要引导");
+        cfg.account = "2023001234".to_string();
+        assert!(oobe_needed_of(&cfg, false), "只有账号、没密码 → 仍需要引导");
+        assert!(!oobe_needed_of(&cfg, true), "账号 + 密码齐了 → 不打扰");
+        cfg.account = String::new();
+        assert!(oobe_needed_of(&cfg, true), "密码在但账号被清空 → 又需要引导");
+        // 隐私红线：OobeState 里只有账号与后缀，**没有任何密码字段**（结构体本身保证 ✓）
+        let state = OobeState { needed: true, account: String::new(), suffix: String::new() };
+        assert!(state.needed && state.account.is_empty());
+    }
+
+    #[test]
+    fn oobe_validate_rejects_bad_input_with_readable_chinese() {
+        assert!(oobe_validate("", "", "#Demo-Pwd-0000#", "#Demo-Pwd-0000#")
+            .unwrap_err()
+            .contains("账号"));
+        assert!(oobe_validate("2023abc", "", "#Demo-Pwd-0000#", "#Demo-Pwd-0000#")
+            .unwrap_err()
+            .contains("数字"));
+        assert!(oobe_validate("2023001234", "@xx", "#Demo-Pwd-0000#", "#Demo-Pwd-0000#")
+            .unwrap_err()
+            .contains("后缀"));
+        assert!(oobe_validate("2023001234", "", "", "").unwrap_err().contains("密码"));
+        assert!(oobe_validate("2023001234", "", "#Demo-Pwd-0000#", "#Demo-Pwd-0001#")
+            .unwrap_err()
+            .contains("不一致"));
+        // 正常输入：账号两端空白 / 后缀空白会被规范化 ✓
+        assert_eq!(
+            oobe_validate(" 2023001234 ", " @yd ", "#Demo-Pwd-0000#", "#Demo-Pwd-0000#").unwrap(),
+            "@yd"
+        );
+        assert_eq!(oobe_validate("2023001234", "", "pwd", "pwd").unwrap(), "");
+        // `#` 开头的密码照原样接受（2.x 的老坑：不能被当成注释 ✓）
+        assert_eq!(
+            oobe_validate("2023001234", "@dx", "#Demo-Pwd-0000#", "#Demo-Pwd-0000#").unwrap(),
+            "@dx"
+        );
     }
 
     #[test]

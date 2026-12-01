@@ -65,6 +65,61 @@ fn main() -> Result<(), slint::PlatformError> {
     // 「版本回滚」区的初始内容：备份在安装目录里，只读扫一遍（**不联网** ✓）
     apply_rollback(&ui, &model::rollback_view());
 
+    // ── v3.0 OOBE（首次运行引导，preview.8）：账号 / 密码缺一就弹三步引导 ✓ ──
+    //   与 2.x v2.1.4.0 的 Web 版同一口径：配好之后自然不再出现（不落任何标记 ✓），
+    //   「稍后再说」只关这一次、不改配置 ✓。
+    let oobe = model::oobe_view();
+    ui.set_oobe_account(SharedString::from(oobe.account.as_str()));
+    ui.set_oobe_suffix(SharedString::from(oobe.suffix.as_str()));
+    ui.set_oobe_visible(oobe.needed);
+
+    // 下一步：校验 → 保存 → 真跑一次登录（会联网 → 工作线程 + 回主线程 ✓）
+    let weak = ui.as_weak();
+    ui.on_oobe_submit(move |account, suffix, password, password2| {
+        let Some(ui) = weak.upgrade() else { return };
+        ui.set_oobe_busy(true);
+        ui.set_oobe_step(2);
+        ui.set_oobe_message(SharedString::from(""));
+        ui.set_oobe_message_kind(SharedString::from("info"));
+        let weak_back = ui.as_weak();
+        std::thread::spawn(move || {
+            let (kind, text) = model::oobe_submit(
+                account.as_str(),
+                suffix.as_str(),
+                password.as_str(),
+                password2.as_str(),
+            );
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(ui) = weak_back.upgrade() {
+                    ui.set_oobe_busy(false);
+                    ui.set_oobe_message(SharedString::from(text.as_str()));
+                    ui.set_oobe_message_kind(SharedString::from(kind.as_str()));
+                    if kind == "ok" {
+                        ui.set_oobe_step(3);
+                        apply(&ui, &model::collect());
+                    } else {
+                        // 校验失败 / 已保存但这次验证没成功：回第 1 步就地改、再点「下一步」✓
+                        ui.set_oobe_step(1);
+                    }
+                }
+            });
+        });
+    });
+
+    // 「稍后再说」/「完成」：只关掉这一次（不改配置、不写标记 ✓）
+    let weak = ui.as_weak();
+    ui.on_oobe_skip(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_oobe_visible(false);
+        }
+    });
+    let weak = ui.as_weak();
+    ui.on_oobe_finish(move || {
+        if let Some(ui) = weak.upgrade() {
+            ui.set_oobe_visible(false);
+        }
+    });
+
     // 刷新状态
     let weak = ui.as_weak();
     ui.on_refresh(move || {
