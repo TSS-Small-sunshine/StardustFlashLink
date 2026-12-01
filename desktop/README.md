@@ -4,7 +4,7 @@
 > （Windows / Linux AMD64·ARMv8·ARMv7 / macOS Intel·Apple Silicon），
 > 并且**不依赖浏览器** —— GUI 外壳在 M2 接到这个核心上。
 
-## 现在的状态（OOBE 引导 · preview.8，2026-12-01）
+## 现在的状态（界面刷新 · preview.9，2026-12-01）
 
 | 项 | 值 |
 | --- | --- |
