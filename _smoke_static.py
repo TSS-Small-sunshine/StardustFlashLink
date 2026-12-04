@@ -1855,49 +1855,55 @@ check("v2.1.2.0 状态页：状态与动作合并成一张卡（不再两张卡�
       'class="card status-hero"' in _page and 'class="status-word" id="kpi-online"' in _page
       and 'class="status-hero-act"' in _page and 'class="lead"' not in _page
       and '.action-card {' not in _page)
-check("v2.1.5.0 状态页：日常 / 诊断数据改成「每格一张独立小卡」（不再是挤在一条长卡里的统计条）",
-      'class="stat-grid"' in _page and _page.count('class="card stat-card"') == 8
+check("v2.1.6.0 状态页：只留 3 枚 stat tile（网络可达性 / 上次登录 / 下次检查），4 项诊断收进一个折叠",
+      'class="stat-grid"' in _page and _page.count('class="card stat-card"') == 3
+      and 'id="card-net"' in _page and 'id="card-lastlogin"' in _page and 'id="card-next"' in _page
       and 'class="stat-strip"' not in _page and "stat-cell" not in _page
-      and '.stat-card.stat-alert' in _page and "--warn-fill" in _page
-      and "--fs-metric:" in _page and "font-size: var(--fs-metric);" in _page
-      and _decl(_css_rule(".stat-card"), "padding") == "var(--sp-5)",
+      and 'class="metric-grid"' in _page and 'id="kpi-uptime"' in _page
+      and "--fs-metric:" in _page and "font-size: var(--fs-metric);" in _page,
       "stat-card=%d" % _page.count('class="card stat-card"'))
-check("v2.1.5.0 状态页：主数据（当前账号）进状态主卡，轮询 JS 仍写同一批 id / 类名",
+check("v2.1.6.0 状态页：账号进 hero 中；上次错误改成「有才出现」的浅红 banner（不再有「上次错误：无」的卡）",
       'class="hero-account" id="card-account"' in _page
       and 'id="kpi-account"' in _page and 'id="kpi-account-sub"' in _page
-      and "'stat-value mono'" in _page and "'status-word tone-ok'" in _page
-      and "cardErr.className = 'card stat-card'" in _page
-      and "cardErr.className = 'card stat-card stat-alert'" in _page
-      and "el.className = 'stat-value mono'" in _page
+      and 'class="hero-login-at"' in _page and "text($('hero-last-login')" in _page
+      and "'status-word tone-ok'" in _page and "cardErr" not in _page
+      and 'class="banner banner-error" id="error-banner" hidden' in _page
+      and "if (s.last_error) {" in _page and "banner.hidden = false;" in _page
+      and "banner.hidden = true;" in _page
       and "$('kpi-account').className = 'stat-value mono'" in _page
       and "$('kpi-uptime').className = 'stat-value'" in _page,
-      "旧统计条类名残留=%r" % re.findall(r"stat-cell[^']*", _page)[:3])
-check("v2.1.2.0 页面两栏布局：配置页与状态页共用同一套（左主右辅，窄屏塌成一栏）",
-      _page.count('class="page-cols"') == 2 and _page.count('<div class="page-col">') == 4
-      and ".page-cols { display: grid" in _page and ".page-col { display: grid" in _page
-      and ".page-col > .status-hero, .page-col > .stat-grid { margin-top: 0; }" in _page
-      and "@media (max-width: 980px) { .page-cols" in _page
-      and "cfg-page" not in _page and "cfg-col" not in _page)
-check("v2.1.2.0 状态页左右两栏：左「状态 + 日常数据卡 + 诊断数据卡」/ 右「账户与登录密码」",
-      _pos('id="card-online"') < _pos('class="stat-grid"')
-      < _pos('id="kpi-recover"') < _pos('id="card-password"')
+      "旧错误卡残留=%r" % re.findall(r"cardErr[^;]*", _page)[:3])
+check("v2.1.6.0 配置页单列（最大 760）；状态页底行「紧凑信息 + 账号摘要卡」两栏，窄屏塌成一栏",
+      'class="cfg-wrap"' in _page and ".cfg-wrap { max-width: 760px;" in _page
+      and ".status-lower {" in _page
+      and "grid-template-columns: minmax(0, 1fr) 300px;" in _page
+      and "@media (max-width: 900px) {" in _page and ".status-lower { grid-template-columns: minmax(0, 1fr); }" in _page
+      and "page-cols" not in _page and "cfg-page" not in _page and "cfg-col" not in _page)
+check("v2.1.6.0 状态页顺序：hero（含立即登录）→ 3 枚 tile → 底行 / 账号摘要卡，且都在配置页之前",
+      _pos('id="card-online"') < _pos('id="btn-login"')
+      < _pos('class="stat-grid"') < _pos('class="status-lower"')
+      and _pos('id="card-password"') >= 0 and _pos('id="card-password"') > _pos('id="panel-status"')
       and _pos('id="card-password"') < _pos('id="panel-config"'),
-      "online@%s grid@%s diag@%s pwd@%s" % (_pos('id="card-online"'), _pos('class="stat-grid"'),
-          _pos('id="kpi-recover"'), _pos('id="card-password"')))
-check("v2.1.5.0 配置页：字段分组改成设置列表卡片（一行一个设置项，标签在左 / 当前值在右）",
+      "online@%s login@%s tiles@%s pwd@%s" % (_pos('id="card-online"'), _pos('id="btn-login"'),
+          _pos('class="stat-grid"'), _pos('id="card-password"')))
+check("v2.1.6.0 配置页：分区卡片 + 设置列表（标签 / 一行说明在左，控件固定 300px 在右）",
       'class="set-list"' in _page and _page.count('class="set-row"') >= 9
       and 'class="set-main"' in _page and 'class="set-ctl"' in _page
       and 'class="set-label" for="cfg-host"' in _page
       and '<div class="set-ctl"><input type="text" id="cfg-host"' in _page
-      and _decl(_css_rule(".set-row"), "grid-template-columns") == "minmax(0, 1fr) auto"
+      and _decl(_css_rule(".set-row"), "grid-template-columns") == "minmax(0, 1fr) 300px"
       and _decl(_css_rule(".set-ctl"), "justify-content") == "flex-end"
+      # 窄屏（<900）自动变上下两行，标签不会被挤成两行
+      and ".set-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-3) 0; }" in _page
       # 开关类设置项：标签在左，开关靠右（开关自己的重复文字收起来）
       and re.search(r'class="set-ctl">\s*<label class="switch" for="cfg-auto-enabled"', _page) is not None
       and ".set-ctl .switch .switch-label { display: none; }" in _page
-      # 进阶项继续折叠；保存条仍是底部整宽
-      and _page.count('<details class="diag fold">') >= 3
+      # 进阶项装进「可折叠分区卡」；页脚操作栏排在导入 / 导出之后（页面最后一个块）
+      and _page.count('<details class="diag fold">') >= 4
+      and _page.count('<details class="card section set-card fold-card"') == 2
       and _pos('class="save-bar"') > _pos('id="panel-config"')
-      and _pos('class="save-bar"') > _pos('id="btn-config-export"'),
+      and _pos('class="save-bar"') > _pos('id="btn-config-export"')
+      and _pos('class="save-bar"') > _pos('id="config-import-file"'),
       "set-row=%d" % _page.count('class="set-row"'))
 check("v2.1.2.0 字体统一到 MiSans（装了优先用，没装退回系统栈；仓库不加字体文件）",
       '"MiSans", "MiSans VF", "MiSans Regular", "MiSans Normal"' in _page
@@ -2041,9 +2047,14 @@ check("v2.1.2.0 卸载提示不再写死一句话（按 installInfo 给，兜底
 _end_status = _pos('id="panel-config"')
 _end_config = _pos('id="panel-log"')
 _end_log = _pos('id="panel-about"')
-check("v2.1.2.0 账户与登录密码在「状态」页（不是配置页）",
+check("v2.1.6.0 凭据编辑搬到配置页；状态页只留摘要（账号 + 密码状态 + 去配置修改）",
       _pos('id="card-password"') >= 0 and _pos('id="card-password"') < _end_status
-      and _pos('id="cfg-account"') < _end_status,
+      and 'id="btn-goto-config"' in _page and _pos('id="btn-goto-config"') < _end_status
+      and _pos('id="cred-pwd"') < _end_status
+      and _pos('id="cfg-account"') > _pos('id="panel-config"')
+      and _pos('id="pwd-new"') > _pos('id="panel-config"')
+      and _pos('id="btn-save-pwd"') > _pos('id="panel-config"')
+      and 'id="tab-dot-config"' in _page and "renderCfgState" in _page,
       "card-password@%s panel-config@%s" % (_pos('id="card-password"'), _end_status))
 check("v2.1.2.0 日志与诊断搬到了「日志」页（不再挤在关于页）",
       _pos('id="log-list"') > _end_config and _pos('id="log-list"') < _end_log
@@ -2054,13 +2065,17 @@ check("v2.1.2.0 关于页：删掉「访问入口」、加上「更新」块与�
       and 'id="about-upd-result"' in _page and 'id="about-update-log"' in _page
       and _pos('id="btn-update-check-now"') > _end_log   # 检查按钮也在关于页里（三轮搬来）
       and _pos('id="about-upd-result"') > _end_log)  # 确实落在关于面板里（不是别处）
-check("v2.1.2.0 配置页瘦身：主流程之外的都折起来（新建方案 / 方案凭据 / 网络位置守卫）",
-      _page.count('<details class="diag fold">') >= 3
+check("v2.1.6.0 配置页瘦身：网络位置守卫 / 配置方案各是一张「可折叠分区卡」，默认收起",
+      _page.count('<details class="card section set-card fold-card"') == 2
+      and 'id="card-guard"' in _page and 'id="card-profiles"' in _page
       and 'id="guard-summary-hint"' in _page
-      and 'class="fold-body"' in _page and 'class="fold-body field"' not in _page
-      # 折叠摘要落在设置卡片里时是一条「列表行」（左标题 + 右摘要 + 箭头）
-      and ".set-card .diag-summary {" in _page
-      and ".set-card .diag-summary:hover { background: var(--fill); }" in _page)
+      and 'class="fold-card-body"' in _page and 'class="fold-body field"' not in _page
+      and ".fold-card > summary {" in _page
+      and ".fold-card[open] > summary {" in _page
+      # 没方案时「应用 / 删除」必须置灰（渲染时按有无方案设置 disabled）
+      and "applyBtn.disabled = !hasOpt" in _page and "delBtn.disabled = !hasOpt" in _page
+      and 'id="btn-profile-apply" type="button" disabled' in _page
+      and 'id="btn-profile-delete" type="button" disabled' in _page)
 
 # —— 第四轮（用户：删掉那几条说明性文案 + 顶部提示条；修长路径换行与全局间距）——
 check("v2.1.2.0 顶部说明条整条已删（连同样式与那条空转的进场动画）",
@@ -2076,24 +2091,24 @@ check("v2.1.2.0 统计条里的 ISO 日期不再折成三行（日期 / 时间�
       and "display: flex; align-items: center; flex-wrap: wrap;" in _page
       and "function isoValueHtml(iso) {" in _page
       and "$('kpi-lastlogin').innerHTML = s.last_login_at ? isoValueHtml(s.last_login_at)" in _page)
-check("v2.1.2.0 次要操作不再用主按钮尺寸：「服务与维护」四键缩成 btn-sm（窄栏里少占一行）",
-      ".btn-sm { padding: 7px 14px; font-size: 13px; gap: 5px; }" in _page
+check("v2.1.6.0 次要操作不再用主按钮尺寸：「服务与维护」四键缩成 btn-sm（窄栏里少占一行）",
+      ".btn-sm { height: 28px; padding: 0 12px; font-size: 13px; gap: 4px; }" in _page
       and 'class="btn btn-sm btn-secondary" id="btn-restart"' in _page
       and 'class="btn btn-sm btn-danger" id="btn-uninstall"' in _page
       and 'class="btn btn-sm btn-secondary" id="btn-update-history"' in _page
       and 'class="btn btn-sm btn-secondary" id="btn-changelog"' in _page)
-check("v2.1.5.0 设计令牌：8px 间距阶梯 + 字号阶梯 + 卡片圆角都进 :root，新样式只用令牌",
+check("v2.1.6.0 设计令牌：8px 间距阶梯 + 字号阶梯 + 16px 卡片圆角 / 10px 控件圆角都在 :root",
       all(("--sp-%d:" % _i) in _page for _i in range(1, 8))
-      and "--pad-card: var(--sp-5);" in _page and "--gap-card: var(--sp-4);" in _page
-      and "--gap-field: var(--sp-4);" in _page and "--pad-row: var(--sp-3) 0;" in _page
+      and "--pad-card: 20px;" in _page and "--gap-card: 16px;" in _page
+      and "--gap-field: 12px;" in _page and "--pad-row: 12px 0;" in _page
       and all(("--fs-%s:" % _k) in _page for _k in
               ("kicker", "note", "small", "body", "item", "title", "hero", "metric", "metric-sm", "version"))
-      and "--r-card: 24px;" in _page and "--r-xs: 8px;" in _page
+      and "--r-card: 16px;" in _page and "--r-md: 10px;" in _page and "--r-pill: 999px;" in _page
       and "  padding: var(--pad-card);" in _page
-      and ".page-col { display: grid; gap: var(--gap-card);" in _page
       and ".field { position: relative; margin-bottom: var(--gap-field); }" in _page
-      # 新样式（数据卡 / 设置行）确实吃令牌，而不是又写一堆零散数值
-      and _decl(_css_rule(".stat-card"), "padding") == "var(--sp-5)"
+      # 新样式（卡片 / 按钮 / 设置行）确实吃令牌，而不是又写一堆零散数值
+      and "border-radius: var(--r-card);" in _page
+      and "border-radius: var(--r-md);" in _page
       and "padding: var(--pad-row);" in _page
       and "gap: var(--sp-2) var(--sp-5);" in _page)
 check("v2.1.2.0 长路径只在目录分隔符后换行（不再断成「半个圆角框」/ 半截文件名）",
@@ -2127,28 +2142,32 @@ check("v2.1.2.0 关于页：结论条 + 三张数据牌 + 数据/维护两栏（
       'id="about-upd-callout"' in _page and 'class="about-callout' in _page
       and 'class="about-stats"' in _page and 'id="about-upd-latest"' in _page
       and 'class="about-cols"' in _page)
-check("v2.1.2.0 动效层：统一缓动令牌 + 卡片进场 + 数值变化脉冲 + 折叠淡入",
-      "--ease: cubic-bezier" in _page and "--dur-3:" in _page
-      and "@keyframes cardIn" in _page and "@keyframes statePulse" in _page
-      and "@keyframes valueFlash" in _page and "@keyframes foldIn" in _page
+check("v2.1.6.0 动效层：只留 120-180ms 微过渡；不再有卡片反复入场（cardIn / panelFadeIn 已删）",
+      "--ease: cubic-bezier" in _page and "--dur-1: 0.12s;" in _page and "--dur-2: 0.18s;" in _page
+      and "--dur-3: 0.24s;" in _page
+      and "@keyframes cardIn" not in _page and "@keyframes panelFadeIn" not in _page
+      and "@keyframes tabPop" not in _page and "animation: cardIn" not in _page
+      and "@keyframes statePulse" in _page and "@keyframes valueFlash" in _page
+      and "@keyframes foldIn" in _page
       and ".stat-value.flash, .status-word.flash" in _page and "markValues();" in _page)
 
 # ---- v2.1.5.0：界面视觉刷新（FlClash 风）—— 四条结构性判据 ----
 # ① 默认主题往「浅灰底 + 白卡」收敛：卡片是实心白，背景只留极淡氛围色，
 #    不再是整窗彩色极光 + 半透明卡片（那样在白底上读数字发虚）。
-check("v2.1.5.0 默认主题（baka）收敛成「浅灰底 + 白卡」：实心白卡 + 轻阴影 + 大圆角",
-      _decl(_css_rule('[data-theme="baka"]'), "--material") == "#ffffff"
-      and _decl(_css_rule('[data-theme="baka"]'), "--bg") == "#f2f3f5"
-      and _decl(_css_rule('[data-theme="baka"]'), "--r-card") == "26px"
+check("v2.1.6.0 三套主题：亮 / baka 共用 #f6f7f9 画布 + 白卡 + 16px 圆角；dark 用 #0f1013 / #17181c",
+      _decl(_css_rule(":root"), "--bg") == "#f6f7f9"
+      and _decl(_css_rule(":root"), "--material") == "#ffffff"
+      and _decl(_css_rule('[data-theme="baka"]'), "--bg") == "#f6f7f9"
+      and _decl(_css_rule('[data-theme="baka"]'), "--material") == "#ffffff"
+      and _decl(_css_rule(":root"), "--r-card") == "16px"
       and "radial-gradient" in _css_rule('[data-theme="baka"] body::before')
       and "linear-gradient" in _css_rule('[data-theme="baka"] body::before')
-      # 三套主题都在，亮 / 暗两套的令牌没被删
-      and _decl(_css_rule("[data-theme=\"dark\"]"), "--material") != ""
-      and _decl(_css_rule(":root"), "--material") != "",
-      "baka material=%r bg=%r r-card=%r" % (
-          _decl(_css_rule('[data-theme="baka"]'), "--material"),
+      and _decl(_css_rule("[data-theme=\"dark\"]"), "--bg") == "#0f1013"
+      and _decl(_css_rule("[data-theme=\"dark\"]"), "--material") == "#17181c",
+      "root bg=%r baka bg=%r dark bg=%r" % (
+          _decl(_css_rule(":root"), "--bg"),
           _decl(_css_rule('[data-theme="baka"]'), "--bg"),
-          _decl(_css_rule('[data-theme="baka"]'), "--r-card")))
+          _decl(_css_rule("[data-theme=\"dark\"]"), "--bg")))
 # ② 日志页等级过滤 = 胶囊分段控件（底槽 + 选中项浮起），默认选中「全部」且只有一个选中项。
 _seg = _page.split('class="segctl" id="log-level-filter"', 1)
 _seg_html = _seg[1].split("</div>", 1)[0] if len(_seg) > 1 else ""
@@ -2175,22 +2194,65 @@ check("v2.1.5.0 关于页：版本大卡 + 更新设置列表化",
       and '<div class="set-ctl"><input type="number" id="cfg-update-disk"' in _page
       and '<div class="set-ctl" id=' not in _page)
 # ④ 版式一致性：卡片圆角走 --r-card（不再各处写 24/28），数据卡数值字号走 --fs-metric。
-check("v2.1.5.0 版式一致性：卡片圆角 / 数据卡字号 / 设置行间距都来自令牌",
+check("v2.1.6.0 版式一致性：卡片圆角 / 数据字号 / 设置行间距都来自令牌",
       "border-radius: var(--r-card);" in _page
-      and ".stat-value {\n  display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2);\n  margin-top: var(--sp-2);\n  font-size: var(--fs-metric);" in _page
+      and ".stat-value {\n  display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2);\n  margin-top: 6px;\n  font-size: var(--fs-metric);" in _page
       and ".stat-value.mono { font-size: var(--fs-metric-sm); }" in _page
       and _decl(_css_rule(".status-word"), "font-size") == "var(--fs-hero)"
       and _decl(_css_rule(".set-row"), "padding") == "var(--pad-row)"
       and _decl(_css_rule(".hero-account .stat-value"), "font-size") == "var(--fs-metric-sm)")
-check("v2.1.5.0 开关打开 = 主色（不再写死 iOS 绿；绿色只留给「已登录」这类状态点）",
+check("v2.1.6.0 开关打开 = 主色；语义绿只用于状态点（不再写死 iOS 绿 / 不拿绿色当按钮色）",
       ".switch input:checked + .track { background: var(--accent); }" in _page
-      and "#30d158" not in _page.split(".switch input:checked", 1)[1].split("}", 1)[0]
-      and ".dot-ok { background: #30d158;" in _page)
-check("v2.1.2.0 配置页不再为单个字段占一整张卡（管理页面端口并进「网络与服务端口」）",
-      'class="section-title">网络与服务端口' in _page
+      and "#30d158" not in _page and "#0071e3" not in _page
+      and ".dot-ok { background: var(--ok);" in _page
+      and ".btn {\n  display: inline-flex; align-items: center; justify-content: center; gap: 6px;\n  height: 36px; padding: 0 16px; border-radius: var(--r-md);\n  border: 1px solid transparent; background: var(--accent);" in _page)
+check("v2.1.6.0 配置页不再为单个字段占一整张卡（管理页面端口并进「认证网关」区）",
+      'class="section-title">认证网关' in _page
       and 'id="cfg-ui-port"' in _page and ">Web UI<" not in _page)
 check("v2.1.2.0 密码徽标在主页也要能更新（不能只在 loadConfig 里刷）",
       "c.password_status" in _page and "setPwdBadge(c.password_status)" in _page)
+
+# ---- v2.1.6.0 重做后的缺陷回归（2026-12-04 只读审计 P1/P2）----
+# 前端 JS 在冒烟里不执行，这里钉「能挡住回退的结构判据」；每条对应一个真实踩过的缺陷。
+check("审计 P1-1：日志吸底只发生在「自动滚动开 + 用户停在底部」时（上滑不再被 2 秒轮询拽回底部）",
+      "box.scrollTop = ($('log-autoscroll').checked && logStick) ? box.scrollHeight : keep;" in _page
+      and "logBox.addEventListener('scroll', function () {" in _page
+      and "if ($('log-autoscroll').checked) box.scrollTop = box.scrollHeight;" not in _page)
+check("审计 P1-2：升级成功横幅只在「进入 success」时计时，点过 × / 知道了后同一状态周期不再弹回",
+      "if (state !== updateHideState) {" in _page
+      and "if (updateBannerDismissed && state === 'success') { banner.hidden = true; return; }" in _page
+      and _page.count("updateSuccessHideAt = Date.now() + 7000;") == 1)
+check("审计 P1-3：保存账号/密码后只刷新凭据显示，不再整表 loadConfig() 冲掉未保存的配置改动",
+      "refreshAfterCredentialSave(account, p1 ? 'set' : '')" in _page
+      and "function refreshAfterCredentialSave(account, savedPwd) {" in _page
+      and "/* v2.1.6.0（审计 P1-3）：这里以前整表 loadConfig()" in _page)
+check("审计 P2-1：有新版本的提示指向「下面的立即升级」（不再指向配置页）",
+      "点下面的「立即升级」" in _page and "配置 → 自动化" not in _page)
+check("审计 P2-2：已是最新时「立即升级」禁用；检查/下载/升级中两个更新按钮都禁用",
+      "installBtn0.disabled = !r.update_available || !!r.state;" in _page
+      and "checkBtn0.disabled = !!r.state;" in _page)
+check("审计 P2-3：toast 类型只用 success/error/warn/info（'ok' 已清除）",
+      "'ok')" not in _page)
+check("审计 P2-5：亮色 / baka 的提示文字对比度提上来（--text-3 #6b7280 / #667085）",
+      "--text-3: #6b7280;" in _page and "--text-3: #667085;" in _page)
+check("审计 P2-6：日志刷新失败不再同时弹「刷新成功」",
+      "日志刷新失败（服务没响应？）" in _page
+      and "return false;   /* 审计 P2-6" in _page)
+check("审计 P2-7：toast 最多 3 条 + 更新按钮防连点",
+      "alive.length >= 3" in _page
+      and "if (checkBtn.disabled) return;" in _page
+      and "if (installBtn.disabled) return;" in _page)
+check("审计 P2-8：账号栏提示写清「页脚保存配置需填」（不再只说留空=不改）",
+      "页脚保存需填" in _page)
+check("审计 P2-9：OOBE 弹层关掉后，迟到的验证/轮询回调不再改界面",
+      "var oobeClosed = false;" in _page
+      and _page.count("if (oobeClosed) return;") >= 2
+      and "oobeClosed = true;" in _page)
+check("审计 P2-4：配置页输入框按 Enter 走对应保存（中文输入法组字期间不触发）",
+      "ev.key !== 'Enter' || ev.isComposing" in _page
+      and "t.closest('#card-credentials')" in _page)
+check("审计 P3：/api/about 失败时顶栏版本徽标不再停在占位 \"v-\"",
+      "if (vb && vb.textContent === 'v-') vb.textContent = '版本未知';" in _page)
 
 
 # ============================================================
@@ -5626,7 +5688,7 @@ for _rel in ("password.txt", "config.json", "logs/campus_login.log",
 import version
 iss = pathlib.Path("packaging/setup.iss").read_text(encoding="utf-8", errors="replace")
 check("版本一致 version.py vs setup.iss", ('#define MyAppVersion "%s"' % version.VERSION) in iss)
-check("版本 = 2.1.5.0", version.VERSION == "2.1.5.0", version.VERSION)
+check("版本 = 2.1.6.0", version.VERSION == "2.1.6.0", version.VERSION)
 check("v2.1.0.0 代号跟着版本线走（2.1 = Vega 织女星，且 setup.iss 同步）",
       version.VERSION.startswith("2.1.") and version.CODENAME == "Vega"
       and version.CODENAME_CN == "织女星" and '#define MyAppCodename "Vega"' in iss,

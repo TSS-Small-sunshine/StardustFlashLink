@@ -2279,8 +2279,8 @@ _HTML_PAGE = r"""<!DOCTYPE html>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1013" media="(prefers-color-scheme: dark)">
 <title>星尘闪连 (Stardust Flash Link) — Dr.COM 校园网自动登录</title>
 <!-- 品牌图标：服务端 /branding/* 静态路由提供（安装包会随包拷贝 branding/*.png） -->
 <link rel="icon" type="image/png" sizes="32x32" href="/branding/web-logo-32.png">
@@ -2288,242 +2288,214 @@ _HTML_PAGE = r"""<!DOCTYPE html>
 <link rel="apple-touch-icon" sizes="128x128" href="/branding/web-logo-128.png">
 <style>
 /* ============================================================
-   星尘闪连 · Web UI 样式表（Apple 风格 / 亚克力玻璃）
+   星尘闪连 · Web UI 样式表（v2.1.6.0「安静克制」重做）
 
    设计约定：
-   1) 层级用「字号 + 字重 + 灰度」表达，不用高饱和色堆叠；
-   2) 所有表面统一为半透明亚克力材质（透明底 + 背景模糊 + 发丝描边 + 内侧高光）；
-   3) 只保留一个强调色（Apple 蓝），状态色仅用于结果反馈；
-   4) 8pt 间距栅格 + 连续圆角，动效短促克制（150-260ms）。
+   1) 全站只有一个强调色（靛蓝 --accent），语义色只用于状态，不拿来当按钮色；
+   2) 画布浅灰 / 卡片纯白 + 1px 发丝边 + 极轻阴影；圆角 16（控件 10 / 药丸 999）；
+   3) 字号阶梯 11 / 12 / 13 / 14 / 15 / 20 / 28 / 34，正文 14、次要 12.5-13、标题 600；
+   4) 8px 间距网格；卡片内距 20；设置行纵向 12；区块间距 16；
+   5) 动效只留 120-180ms 的 opacity / transform，不做无限循环（状态点脉冲除外）。
    ============================================================ */
 
 /* ============================================================
-   1. 设计令牌 — 亮色
+   1. 设计令牌 — 亮色（画布 #f6f7f9 / 卡片 #ffffff）
    ============================================================ */
 :root {
   color-scheme: light;
 
-  /* —— 间距阶梯（v2.1.5.0）：8px 基准，新样式只用这一套，别再随手写 13/15/17 —— */
+  /* —— 间距阶梯：8px 基准（4 / 8 / 12 / 16 / 20 / 24 / 32） —— */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
-  --sp-5: 24px;
-  --sp-6: 32px;
-  --sp-7: 48px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 32px;
 
-  /* 语义间距（旧名保留：页面里已经在用） */
-  --pad-card: var(--sp-5);   /* 卡片内边距 */
-  --gap-card: var(--sp-4);   /* 卡片之间 */
-  --gap-field: var(--sp-4);  /* 字段之间 */
-  --pad-row: var(--sp-3) 0;  /* 设置列表一行 */
+  /* 语义间距 */
+  --pad-card: 20px;             /* 卡片内距 */
+  --gap-card: 16px;             /* 区块间距 */
+  --gap-field: 12px;            /* 字段间距 */
+  --pad-row: 12px 0;            /* 设置行纵向间距 */
 
-  /* —— 字号阶梯：数值优先，数据卡比标签大一档以上 —— */
-  --fs-kicker: 11.5px;
+  /* —— 字号阶梯（正文 14 / 次要 12.5-13 / 标题 600） —— */
+  --fs-kicker: 11px;
   --fs-note: 12.5px;
   --fs-small: 13px;
   --fs-body: 14px;
-  --fs-item: 14.5px;
-  --fs-title: 17px;
-  --fs-hero: 36px;
-  --fs-metric: 26px;
-  --fs-metric-sm: 19px;
-  --fs-version: 40px;
+  --fs-item: 14px;
+  --fs-title: 15px;
+  --fs-hero: 28px;
+  --fs-metric: 20px;
+  --fs-metric-sm: 15px;
+  --fs-version: 20px;
 
-  /* —— 字体（三轮：统一到 MiSans）——
-     小米 MiSans 已装就直接用（Windows 上双击 MiSans-Regular.otf 安装即可，本机已装）；
-     没装就退回系统字体栈 —— 绝不出现缺字方框，也不挑系统 / 语言。
-     为什么不做「内嵌字体文件」：仓库约定「前端全部内联、无 CDN、无新增静态文件」
-     （AGENTS.md §3），而 MiSans-Regular.otf 单文件 6.5 MB，塞进仓库不划算。 */
+  /* —— 字体（MiSans 已装就用，没装退回系统栈；不内嵌字体文件） —— */
   --font-ui: "MiSans", "MiSans VF", "MiSans Regular", "MiSans Normal",
              -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text",
              "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
-  /* 日志 / 代码 / 倒计时也统一走 MiSans（用户要求「所有字体统一成 MiSans」）；
-     数字对齐改靠 tabular-nums，不再依赖等宽字体族 */
   --font-mono: var(--font-ui);
 
-  /* —— 画布与背景光晕 —— */
-  --bg: #f5f5f7;
-  --glow-a: rgba(0, 122, 255, 0.16);
-  --glow-b: rgba(122, 92, 255, 0.13);
-  --glow-c: rgba(0, 199, 190, 0.10);
+  /* —— 画布与极淡背景雾 —— */
+  --bg: #f6f7f9;
+  --glow-a: rgba(76, 91, 230, 0.05);
+  --glow-b: rgba(56, 189, 248, 0.05);
+  --glow-c: transparent;
 
-  /* —— 亚克力材质 —— */
-  --material: rgba(255, 255, 255, 0.82);
-  --material-2: rgba(255, 255, 255, 0.60);
-  --material-strong: rgba(255, 255, 255, 0.90);
+  /* —— 表面 —— */
+  --material: #ffffff;
+  --material-2: #f9fafb;
+  --material-strong: #ffffff;
   --material-solid: #ffffff;
-  --blur: saturate(150%) blur(22px);
-  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  --blur: saturate(140%) blur(14px);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.6);
 
-  /* —— 系统填充色（Apple 语义灰）—— */
-  --fill: rgba(120, 120, 128, 0.10);
-  --fill-2: rgba(120, 120, 128, 0.16);
-  --fill-3: rgba(120, 120, 128, 0.24);
-  --hairline: rgba(0, 0, 0, 0.08);
-  --hairline-2: rgba(0, 0, 0, 0.15);
+  /* —— 填充 / 发丝线 —— */
+  --fill: rgba(15, 23, 42, 0.035);
+  --fill-2: rgba(15, 23, 42, 0.06);
+  --fill-3: rgba(15, 23, 42, 0.12);
+  --hairline: rgba(15, 23, 42, 0.06);
+  --hairline-2: rgba(15, 23, 42, 0.12);
 
   /* —— 文字 —— */
-  --text: #1d1d1f;
-  --text-strong: #000000;
-  --text-2: #6e6e73;
-  --text-3: #86868b;
+  --text: #242936;
+  --text-strong: #12151c;
+  --text-2: #5b6474;
+  --text-3: #6b7280;   /* v2.1.6.0（审计 P2-5）：12.5px 提示文字对比度 ≈3.2:1 → ≈4.6:1 */
 
-  /* —— 强调 / 状态 —— */
-  --accent: #0071e3;
-  --accent-hover: #0077ed;
-  --accent-soft: rgba(0, 113, 227, 0.12);
-  --accent-softer: rgba(0, 113, 227, 0.06);
-  --ok: #1d8a3c;
-  --ok-fill: rgba(48, 209, 88, 0.16);
-  --warn: #a35200;
-  --warn-fill: rgba(255, 159, 10, 0.18);
-  --err: #d70015;
-  --err-fill: rgba(255, 69, 58, 0.13);
-  --track: rgba(120, 120, 128, 0.32);
+  /* —— 强调色（全站唯一）：靛蓝 —— */
+  --accent: #4C5BE6;
+  --accent-hover: #3D4BD4;
+  --accent-soft: rgba(76, 91, 230, 0.10);
+  --accent-softer: rgba(76, 91, 230, 0.05);
 
-  /* —— 终端配色 —— */
-  --terminal: #1c1c1e;
-  --terminal-text: #e8e8ea;
-  --terminal-dim: #8e8e93;
+  /* —— 语义色：只用于状态，不用于按钮 —— */
+  --ok: #1E9E63;
+  --ok-fill: rgba(30, 158, 99, 0.10);
+  --warn: #B7791F;
+  --warn-fill: rgba(183, 121, 31, 0.10);
+  --err: #D64545;
+  --err-fill: rgba(214, 69, 69, 0.08);
+  --track: rgba(15, 23, 42, 0.16);
 
-  /* —— 形状：FlClash 风「卡片 22–28px 大圆角 + 10–14px 控件圆角」—— */
-  --r-card: 24px;
-  --r-xl: 28px;
-  --r-lg: 18px;
-  --r-md: 14px;
+  /* —— 终端 —— */
+  --terminal: #14161c;
+  --terminal-text: #e6e8ee;
+  --terminal-dim: #7d8394;
+
+  /* —— 形状：卡片 16 / 控件 10 / 药丸 999 —— */
+  --r-card: 16px;
+  --r-xl: 18px;
+  --r-lg: 14px;
+  --r-md: 10px;
   --r-sm: 10px;
   --r-xs: 8px;
-  --r-pill: 980px;
+  --r-pill: 999px;
 
-  /* —— 阴影：极轻（分层靠留白与圆角，不靠重阴影）—— */
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 20px -16px rgba(0, 0, 0, 0.18);
-  --shadow-2: 0 2px 4px rgba(0, 0, 0, 0.05), 0 16px 36px -24px rgba(0, 0, 0, 0.22);
-  --shadow-lift: 0 16px 56px -20px rgba(0, 0, 0, 0.26);
-  --shadow-pop: 0 24px 80px -16px rgba(0, 0, 0, 0.40);
+  /* —— 阴影：只保留一层极轻投影，hover 才加深 —— */
+  --shadow-1: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-hover: 0 10px 24px -14px rgba(16, 24, 40, 0.18);
+  --shadow-2: var(--shadow-hover);
+  --shadow-lift: 0 12px 28px -18px rgba(16, 24, 40, 0.22);
+  --shadow-pop: 0 24px 64px -28px rgba(16, 24, 40, 0.32);
+
+  /* —— 动效节奏 —— */
+  --ease: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-1: 0.12s;   /* 悬停 / 按压 */
+  --dur-2: 0.18s;   /* 折叠 / 弹层 */
+  --dur-3: 0.24s;   /* 仅用于弹窗入场 */
 }
 
 /* ============================================================
-   2. 设计令牌 — 深色（html[data-theme="dark"]）
+   2. 设计令牌 — 深色（画布 #0f1013 / 卡片 #17181c）
    ============================================================ */
 [data-theme="dark"] {
   color-scheme: dark;
 
-  --bg: #000000;
-  --glow-a: rgba(10, 132, 255, 0.20);
-  --glow-b: rgba(140, 110, 255, 0.16);
-  --glow-c: rgba(0, 199, 190, 0.10);
+  --bg: #0f1013;
+  --glow-a: rgba(76, 91, 230, 0.10);
+  --glow-b: rgba(56, 189, 248, 0.05);
+  --glow-c: transparent;
 
-  --material: rgba(28, 28, 30, 0.72);
-  --material-2: rgba(44, 44, 46, 0.60);
-  --material-strong: rgba(28, 28, 30, 0.88);
-  --material-solid: #1c1c1e;
-  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --material: #17181c;
+  --material-2: #1c1e23;
+  --material-strong: #17181c;
+  --material-solid: #17181c;
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 
-  --fill: rgba(120, 120, 128, 0.24);
-  --fill-2: rgba(120, 120, 128, 0.32);
-  --fill-3: rgba(120, 120, 128, 0.44);
-  --hairline: rgba(255, 255, 255, 0.10);
-  --hairline-2: rgba(255, 255, 255, 0.18);
+  --fill: rgba(255, 255, 255, 0.045);
+  --fill-2: rgba(255, 255, 255, 0.075);
+  --fill-3: rgba(255, 255, 255, 0.14);
+  --hairline: rgba(255, 255, 255, 0.07);
+  --hairline-2: rgba(255, 255, 255, 0.14);
 
-  --text: #f5f5f7;
-  --text-strong: #ffffff;
-  --text-2: #a1a1a6;
-  --text-3: #8e8e93;
+  --text: #e7e9ef;
+  --text-strong: #f7f8fb;
+  --text-2: #a3a9b8;
+  --text-3: #858b9c;
 
-  --accent: #0a84ff;
-  --accent-hover: #3d9bff;
-  --accent-soft: rgba(10, 132, 255, 0.22);
-  --accent-softer: rgba(10, 132, 255, 0.12);
-  --ok: #30d158;
-  --ok-fill: rgba(48, 209, 88, 0.20);
-  --warn: #ff9f0a;
-  --warn-fill: rgba(255, 159, 10, 0.20);
-  --err: #ff453a;
-  --err-fill: rgba(255, 69, 58, 0.20);
-  --track: rgba(120, 120, 128, 0.44);
+  --accent: #4C5BE6;
+  --accent-hover: #5C6AF0;
+  --accent-soft: rgba(76, 91, 230, 0.22);
+  --accent-softer: rgba(76, 91, 230, 0.12);
 
-  --terminal: #0d0d0f;
-  --terminal-text: #d8d8dc;
-  --terminal-dim: #6e6e73;
+  --ok: #3FBE80;
+  --ok-fill: rgba(63, 190, 128, 0.14);
+  --warn: #D9A244;
+  --warn-fill: rgba(217, 162, 68, 0.14);
+  --err: #E56969;
+  --err-fill: rgba(229, 105, 105, 0.14);
+  --track: rgba(255, 255, 255, 0.20);
 
-  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.40), 0 10px 28px -14px rgba(0, 0, 0, 0.60);
-  --shadow-2: 0 2px 4px rgba(0, 0, 0, 0.50), 0 20px 44px -20px rgba(0, 0, 0, 0.70);
-  --shadow-lift: 0 16px 56px -14px rgba(0, 0, 0, 0.70);
-  --shadow-pop: 0 24px 80px -16px rgba(0, 0, 0, 0.80);
+  --terminal: #0b0c10;
+  --terminal-text: #dfe2ea;
+  --terminal-dim: #767c8b;
+
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-hover: 0 12px 28px -16px rgba(0, 0, 0, 0.7);
+  --shadow-2: var(--shadow-hover);
+  --shadow-lift: 0 16px 32px -20px rgba(0, 0, 0, 0.8);
+  --shadow-pop: 0 24px 64px -24px rgba(0, 0, 0, 0.85);
 }
 
 /* ============================================================
-   2.5 设计令牌 — BakaXL 风（html[data-theme="baka"]，v2.1.2 起为默认主题）
-
-   参考感（用户给的 BakaXL 截图）：整窗一张「大图」打底（见 §3），
-   上面全部是更白更厚、圆角更大的卡片，分层靠「留白 + 阴影」而不是描边；
-   标题字号/字重拉大，强调色收敛到一个。老主题（light/dark）完全不受影响。
+   2.5 设计令牌 — BakaXL 风（默认主题）：与亮色同一张画布，
+   只在顶部加一点点极淡的青蓝雾；卡片仍是实心白。
    ============================================================ */
 [data-theme="baka"] {
   color-scheme: light;
 
-  /* v2.1.5.0 视觉刷新：往「浅灰底 + 白卡」收敛（FlClash 风）——
-     原整窗彩色极光只留顶部一点点当氛围；卡片改成实心白，分层靠圆角 + 极轻阴影，
-     不再靠背景透上来的颜色。深色 / 亮色两套主题不受影响。 */
-  --bg: #f2f3f5;
-  --glow-a: transparent;
-  --glow-b: transparent;
+  --bg: #f6f7f9;
+  --glow-a: rgba(76, 91, 230, 0.06);
+  --glow-b: rgba(56, 189, 248, 0.09);
   --glow-c: transparent;
 
   --material: #ffffff;
-  --material-2: rgba(255, 255, 255, 0.72);
-  --material-strong: rgba(255, 255, 255, 0.94);
+  --material-2: #fafbfc;
+  --material-strong: #ffffff;
   --material-solid: #ffffff;
-  --blur: saturate(120%) blur(16px);
   --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.9);
 
-  --fill: rgba(20, 24, 45, 0.05);
-  --fill-2: rgba(20, 24, 45, 0.08);
-  --fill-3: rgba(20, 24, 45, 0.16);
-  --hairline: rgba(20, 24, 45, 0.08);
-  --hairline-2: rgba(20, 24, 45, 0.16);
+  --fill: rgba(20, 24, 45, 0.035);
+  --fill-2: rgba(20, 24, 45, 0.06);
+  --fill-3: rgba(20, 24, 45, 0.14);
+  --hairline: rgba(15, 23, 42, 0.06);
+  --hairline-2: rgba(15, 23, 42, 0.13);
 
-  /* 次要文字整体加深一档：落在浅灰底上偏虚的副标题会「糊」。 */
-  --text: #1b1d2b;
-  --text-strong: #0d0f1a;
-  --text-2: #4d5168;
-  --text-3: #686c83;
+  --text: #1b1f2b;
+  --text-strong: #0d1017;
+  --text-2: #4f5769;
+  --text-3: #667085;   /* 同 P2-5：baka 主题的提示文字也别发虚 */
 
-  /* 强调色：星尘紫（保留 2.1 线的品牌色，全站只用这一个主色） */
-  --accent: #6b5cff;
-  --accent-hover: #5a4bf0;
-  --accent-soft: rgba(107, 92, 255, 0.14);
-  --accent-softer: rgba(107, 92, 255, 0.07);
-  --ok: #1a7f45;
-  --ok-fill: rgba(48, 209, 88, 0.18);
-  --warn: #9a5b00;
-  --warn-fill: rgba(255, 159, 10, 0.20);
-  --err: #cc2b3d;
-  --err-fill: rgba(255, 69, 58, 0.14);
-  --track: rgba(120, 120, 150, 0.30);
-
-  --terminal: #171a2b;
-  --terminal-text: #e6e7f2;
-  --terminal-dim: #8b8fa8;
-
-  /* 形状：卡片圆角取 22–28 区间上限 */
-  --r-card: 26px;
-  --r-xl: 30px;
-  --r-lg: 22px;
-  --r-md: 16px;
-  --r-sm: 12px;
-  --r-xs: 10px;
-
-  /* 阴影：极轻（原来偏重，白卡在浅灰底上会压出发灰的块） */
-  --shadow-1: 0 1px 2px rgba(20, 24, 45, 0.04), 0 10px 24px -18px rgba(20, 24, 45, 0.20);
-  --shadow-2: 0 2px 6px rgba(20, 24, 45, 0.05), 0 20px 44px -26px rgba(20, 24, 45, 0.24);
-  --shadow-lift: 0 18px 48px -22px rgba(20, 24, 45, 0.28);
-  --shadow-pop: 0 28px 72px -24px rgba(20, 24, 45, 0.32);
+  --accent: #4C5BE6;
+  --accent-hover: #3D4BD4;
+  --accent-soft: rgba(76, 91, 230, 0.10);
+  --accent-softer: rgba(76, 91, 230, 0.05);
 }
 
 /* ============================================================
-   3. 基础层：画布 / 字体 / 背景光晕
+   3. 基础层：画布 / 字体 / 背景雾
    ============================================================ */
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -2533,15 +2505,15 @@ body {
   background-color: var(--bg);
   color: var(--text);
   font-family: var(--font-ui);
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   position: relative;
   overflow-x: hidden;
-  transition: background-color 0.3s ease, color 0.3s ease;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
-/* 背景：三处极淡色晕，为亚克力层提供可模糊的内容（取代旧版网格底纹） */
+/* 背景：三处极淡色晕（亮 / 暗共用；baka 见 §3.1） */
 body::before {
   content: '';
   position: fixed;
@@ -2555,21 +2527,17 @@ body::before {
   z-index: 0;
 }
 
-/* BakaXL 风：整窗「大图」= 彩色极光 + 淡淡星点（纯 CSS，不依赖图片文件）。
-   想换自己的图：把最下面那层 linear-gradient 换成 url("...") center/cover no-repeat 即可
-   —— 「主题与背景」可换墙纸的底子就是它。 */
+/* BakaXL 风：顶部一层极淡青蓝雾 + 画布纵向渐变（纯 CSS，不依赖图片文件） */
 [data-theme="baka"] body::before {
   inset: 0;
   filter: none;
   z-index: -3;
-  /* 极淡的两团氛围色 + 浅灰纵向渐变 = 干净底板；卡片自己才是视觉主体 */
   background:
-    radial-gradient(760px 420px at 6% -8%, rgba(107, 92, 255, 0.10) 0%, rgba(107, 92, 255, 0) 62%),
-    radial-gradient(680px 380px at 96% -4%, rgba(255, 145, 200, 0.09) 0%, rgba(255, 145, 200, 0) 60%),
-    linear-gradient(180deg, #f7f8fa 0%, #f2f3f5 46%, #eef0f3 100%);
-  background-size: auto;
+    radial-gradient(900px 360px at 8% -10%, rgba(76, 91, 230, 0.07) 0%, rgba(76, 91, 230, 0) 62%),
+    radial-gradient(820px 320px at 92% -8%, rgba(56, 189, 248, 0.08) 0%, rgba(56, 189, 248, 0) 60%),
+    linear-gradient(180deg, #f7f9fb 0%, #f6f7f9 46%, #f4f5f8 100%);
 }
-/* 顶部渐隐遮罩：让顶栏文字压在底色上也清楚，往下逐渐完全透出底板 */
+/* 顶部渐隐遮罩：顶栏文字压在雾上也清楚，往下逐渐完全透出画布 */
 [data-theme="baka"] body::after {
   content: '';
   position: fixed;
@@ -2577,15 +2545,12 @@ body::before {
   z-index: -2;
   pointer-events: none;
   background: linear-gradient(180deg,
-    rgba(255, 255, 255, 0.66) 0%,
-    rgba(255, 255, 255, 0.28) 34%,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(255, 255, 255, 0.22) 30%,
     rgba(255, 255, 255, 0) 100%);
 }
 
-/* v2.1.2.0：原来这里有个「品牌大标题」（只有 baka 主题显示）—— 与顶栏品牌名重复，又霸占
-   首屏最显眼的位置，已按使用逻辑撤掉；首屏改由状态面板的 .lead（当前状态 + 立即登录）承担。 */
-
-h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.02em; color: var(--text-strong); }
+h1, h2, h3 { margin: 0; font-weight: 600; letter-spacing: -0.01em; color: var(--text-strong); }
 a { color: var(--accent); text-decoration: none; }
 a:hover { color: var(--accent-hover); }
 .mono, code, pre, .log-box, .update-modal-log, .changelog-body {
@@ -2599,9 +2564,9 @@ a:hover { color: var(--accent-hover); }
   border-radius: 0 0 var(--r-sm) 0; padding: 8px 14px;
 }
 .skip:focus { left: 0; }
-.wrap { max-width: 1080px; margin: 0 auto; padding: 20px 24px 72px; position: relative; z-index: 1; }
+.wrap { max-width: 1080px; margin: 0 auto; padding: 20px 24px 40px; position: relative; z-index: 1; }
 
-/* 统一细滚动条，贴合玻璃表面 */
+/* 细滚动条 */
 * { scrollbar-width: thin; scrollbar-color: var(--fill-3) transparent; }
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-thumb { background: var(--fill-3); border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
@@ -2609,7 +2574,7 @@ a:hover { color: var(--accent-hover); }
 *::-webkit-scrollbar-track { background: transparent; }
 
 /* ============================================================
-   4. 顶栏（亚克力玻璃）+ 分段控件
+   4. 顶栏：logo 26 + 名称 15/600 + 版本 pill；右侧状态 pill + 主题键
    ============================================================ */
 .topbar {
   position: sticky; top: 0; z-index: 40;
@@ -2619,344 +2584,320 @@ a:hover { color: var(--accent-hover); }
   border-bottom: 1px solid var(--hairline);
 }
 .topbar-inner {
-  max-width: 1080px; margin: 0 auto; padding: 14px 24px 10px;
+  max-width: 1080px; margin: 0 auto; padding: 12px 24px 0;
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
 }
-.brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .brand-mark {
-  width: 36px; height: 36px; flex: none;
+  width: 26px; height: 26px; flex: none;
   display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 11px; overflow: hidden;
+  border-radius: 7px; overflow: hidden;
   background: var(--fill);
-  box-shadow: var(--highlight), 0 1px 3px rgba(0, 0, 0, 0.10);
 }
 .brand-mark img { width: 100%; height: 100%; display: block; object-fit: contain; }
-.brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.brand-text { display: flex; align-items: baseline; gap: 8px; min-width: 0; line-height: 1.2; }
 .brand-name {
-  font-size: 16px; font-weight: 600; letter-spacing: -0.02em; color: var(--text-strong);
+  font-size: 15px; font-weight: 600; letter-spacing: -0.01em; color: var(--text-strong);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .brand-sub { font-size: 12px; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ver-badge {
-  font-size: 11.5px; font-weight: 500; letter-spacing: 0.01em;
-  color: var(--text-2); background: var(--fill);
-  padding: 3px 9px; border-radius: var(--r-pill); white-space: nowrap;
+  font-size: 11px; font-weight: 500; letter-spacing: 0.01em;
+  color: var(--text-3); background: transparent;
+  padding: 1px 7px; border-radius: var(--r-pill); white-space: nowrap;
   border: 1px solid var(--hairline);
   font-variant-numeric: tabular-nums;
 }
 .topbar-actions { display: flex; align-items: center; gap: 8px; }
 .liveness {
-  display: inline-flex; align-items: center; gap: 7px;
-  font-size: 13px; color: var(--text-2);
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; color: var(--text-2);
   background: var(--fill); border: 1px solid var(--hairline);
-  border-radius: var(--r-pill); padding: 6px 13px; white-space: nowrap;
-  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+  border-radius: var(--r-pill); padding: 4px 10px; white-space: nowrap;
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease, color var(--dur-1) ease;
 }
-.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--text-3); transition: background-color 0.2s ease; }
-.dot-ok { background: #30d158; box-shadow: 0 0 0 3px var(--ok-fill); }
-.dot-err { background: #ff453a; box-shadow: 0 0 0 3px var(--err-fill); }
-.dot-warn { background: #ff9f0a; box-shadow: 0 0 0 3px var(--warn-fill); }
+.dot { width: 7px; height: 7px; border-radius: 50%; flex: none; background: var(--text-3); transition: background-color var(--dur-1) ease; }
+.dot-ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-fill); }
+.dot-err { background: var(--err); box-shadow: 0 0 0 3px var(--err-fill); }
+.dot-warn { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-fill); }
 .dot-unknown { background: var(--text-3); box-shadow: 0 0 0 3px var(--fill); }
 .dot-pulse { animation: pulseDot 2s ease-in-out infinite; }
 @keyframes pulseDot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.86); } }
 .icon-btn {
-  width: 36px; height: 36px; flex: none;
+  width: 30px; height: 30px; flex: none;
   display: inline-flex; align-items: center; justify-content: center;
-  border: 1px solid var(--hairline); border-radius: var(--r-pill);
-  background: var(--fill); color: var(--text-2); cursor: pointer; padding: 0;
-  transition: background-color 0.18s, color 0.18s, transform 0.12s;
+  border: 1px solid var(--hairline); border-radius: var(--r-xs);
+  background: transparent; color: var(--text-2); cursor: pointer; padding: 0;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
 }
-.icon-btn:hover { background: var(--fill-2); color: var(--text); }
-.icon-btn:active { transform: scale(0.94); }
+.icon-btn:hover { background: var(--fill); color: var(--text); }
+.icon-btn:active { transform: scale(0.96); }
 .theme-icon { display: block; }
 [data-theme="dark"] .theme-icon-sun { display: none; }
 [data-theme="light"] .theme-icon-moon { display: none; }
 [data-theme="baka"] .theme-icon-moon { display: none; }
 
-.topbar-nav { max-width: 1080px; margin: 0 auto; padding: 0 24px 12px; overflow-x: auto; }
-.tablist {
-  display: inline-flex; gap: 2px; padding: 3px;
-  background: var(--fill); border: 1px solid var(--hairline);
-  border-radius: var(--r-pill);
-  backdrop-filter: saturate(180%) blur(20px);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-}
+/* 页签：文字 + 底部 2px 指示条（不再是「胶囊里套白药丸」） */
+.topbar-nav { max-width: 1080px; margin: 0 auto; padding: 6px 24px 0; overflow-x: auto; }
+.tablist { display: flex; gap: 24px; }
 .tab {
-  display: inline-flex; align-items: center; gap: 7px;
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
   border: 0; background: transparent; color: var(--text-2);
-  font: inherit; font-size: 13.5px; font-weight: 500;
-  padding: 7px 16px; border-radius: var(--r-pill); cursor: pointer; white-space: nowrap;
-  transition: background-color 0.2s, color 0.2s, box-shadow 0.2s;
+  font: inherit; font-size: 14px; font-weight: 500;
+  padding: 8px 1px 10px; cursor: pointer; white-space: nowrap;
+  transition: color var(--dur-1) ease;
 }
-.tab svg { flex: none; opacity: 0.9; }
 .tab:hover { color: var(--text); }
-.tab[aria-selected="true"] {
-  background: var(--material-solid); color: var(--text-strong); font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10), var(--highlight);
+.tab[aria-selected="true"] { color: var(--text-strong); font-weight: 600; }
+.tab::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+  border-radius: 2px; background: transparent;
+  transition: background-color var(--dur-1) ease;
 }
-:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 2px; }
-.tab:focus-visible, .icon-btn:focus-visible, .btn:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 2px; }
+.tab[aria-selected="true"]::after { background: var(--accent); }
+.tab-dot {
+  width: 5px; height: 5px; border-radius: 50%; background: var(--accent); flex: none;
+}
+.tab-dot[hidden] { display: none; }
+.tab[aria-selected="true"] .tab-dot { display: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tab:focus-visible, .icon-btn:focus-visible, .btn:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
 
 /* ============================================================
-   5. （原「顶部说明条」已删：那是给开发者 / 维护者看的信息，不该占用户首屏一行 ——
-      其中的隐私事实仍写在 README 与「关于」页的「数据与文件位置」里）
-   ============================================================ */
-
-/* ============================================================
-   6. 面板 / 卡片 / KPI
+   5. 面板 / 卡片
    ============================================================ */
 .panel { display: none; }
-.panel.active {
-  display: block; opacity: 1;
-  animation: panelFadeIn 0.3s cubic-bezier(0.32, 0.72, 0, 1);
-}
-@keyframes panelFadeIn { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
+.panel.active { display: block; animation: fadeIn var(--dur-2) var(--ease); }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 
 .card {
   background: var(--material);
   border: 1px solid var(--hairline);
   border-radius: var(--r-card);
-  box-shadow: var(--shadow-1), var(--highlight);
-  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  box-shadow: var(--shadow-1);
   padding: var(--pad-card);
   transition: box-shadow var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
 }
-/* FlClash 风：卡片是一块安静的底板，不再整张卡悬停跳动；悬停只让阴影深一档 */
-.card:hover { box-shadow: var(--shadow-2), var(--highlight); }
+.card:hover { box-shadow: var(--shadow-hover); }
+.section { margin-bottom: var(--gap-card); }
+.section-head { margin-bottom: var(--gap-field); }
+.section-title { font-size: var(--fs-title); font-weight: 600; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.section-desc { font-size: var(--fs-note); color: var(--text-2); margin: 6px 0 0; line-height: 1.45; }
 
-/* v2.1.2.0 三轮：连接质量柱图那套 CSS 已随板块删除（用户：「没啥用」），不留死代码 */
 .tone-ok { color: var(--ok); }
 .tone-err { color: var(--err); }
 .tone-warn { color: var(--warn); }
 .tone-muted { color: var(--text-3); }
 
 /* ============================================================
-   6.5 首屏「先办事」区 —— v2.1.2.0 按使用逻辑重排（第三轮再改）
-
-   以前：「立即登录」在页面最底部，要滚过 10 张 KPI（冷启动时 6 张是「未知 / -」）+ 一个
-   大空卡才按得到；首屏最显眼的位置却给了与顶栏重复的品牌大标题。
-   二轮：首屏左边「现在通不通」（大字 + 状态色），右边「立即登录」——但分两张卡，各自空一半。
-   三轮：状态与动作合成一张卡（.status-hero）；日常 5 项从卡墙改成一条统计条。
-   v2.1.5.0：主数据（当前账号）进主卡，日常 4 项与诊断 4 项各拆成「每格一张独立小卡」。
-   ============================================================ */
-/* ============================================================
-   6.5 首屏「先办事」区 —— v2.1.5.0 视觉刷新（FlClash 风）
-
-   信息架构不变：左栏 = 状态主卡 + 日常数据 + 诊断数据，右栏 = 账户与登录密码。
-   变的是呈现：状态主卡改成「状态词 + 主数据（当前账号）」两段式，
-   日常 / 诊断数据从一条长统计条拆成「每格一张独立小卡」，数值字号提一档。
+   6. 状态页：横向 hero + 3 枚 stat tile + 错误 banner + 紧凑底行
    ============================================================ */
 .status-hero {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  display: grid; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr) auto;
   align-items: center; gap: var(--sp-4) var(--sp-6);
-  padding: var(--sp-6);
-  margin-top: 0;
-  border-radius: var(--r-card);
-  box-shadow: var(--shadow-2), var(--highlight);
+  padding: var(--sp-5) var(--sp-6);
 }
 .status-hero-main { min-width: 0; }
-.status-kicker {
-  font-size: var(--fs-kicker); font-weight: 600; letter-spacing: 0.07em; color: var(--text-3);
-}
 .status-word {
-  display: flex; align-items: center; gap: var(--sp-3); margin-top: var(--sp-1);
-  font-size: var(--fs-hero); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1;
+  display: flex; align-items: center; gap: 10px;
+  font-size: var(--fs-hero); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1;
   color: var(--text-strong);
 }
-.status-word .dot { width: 13px; height: 13px; }
-.status-line { margin: var(--sp-2) 0 0; font-size: var(--fs-small); color: var(--text-2); }
-/* 主数据：当前账号 —— 从统计条搬进主卡（「现在是谁在线」是首屏最该看见的那个值） */
+.status-word .dot { width: 12px; height: 12px; }
+.status-line { margin: 6px 0 0; font-size: var(--fs-note); color: var(--text-2); }
 .hero-account {
-  display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap;
-  margin-top: var(--sp-4); padding-top: var(--sp-3);
-  border-top: 1px solid var(--hairline);
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  padding-left: var(--sp-6); border-left: 1px solid var(--hairline);
 }
 .hero-account-label { font-size: var(--fs-note); color: var(--text-2); }
 .hero-account .stat-value {
-  font-size: var(--fs-metric-sm); font-weight: 600; letter-spacing: -0.01em;
-  color: var(--text-strong); margin-top: 0;
+  margin-top: 0; font-size: var(--fs-metric-sm); font-weight: 600; letter-spacing: -0.01em;
+  color: var(--text-strong); word-break: break-all;
 }
-.hero-account .stat-value.mono { font-size: var(--fs-metric-sm); }
 .hero-account .stat-sub { margin-top: 0; font-size: var(--fs-note); color: var(--text-3); }
+.hero-login-at { margin-top: 4px; font-size: var(--fs-note); color: var(--text-3); }
+.hero-login-at b { font-weight: 500; color: var(--text-2); }
 .status-hero-act { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-2); }
-.status-hero-act .hint { margin: 0; text-align: right; max-width: 32ch; }
-/* 主卡按状态上色（不支持 :has() 的浏览器只是少了这条色边，功能不受影响） */
-.status-hero:has(.dot-ok) { border-color: rgba(48, 209, 88, 0.38); }
-.status-hero:has(.dot-err) { border-color: rgba(255, 69, 58, 0.38); }
+.hero-next { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.hero-next-label { font-size: var(--fs-kicker); letter-spacing: 0.04em; color: var(--text-3); }
+.hero-next-time { font-size: var(--fs-metric); font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; color: var(--text-strong); }
+.hero-next-sub { font-size: var(--fs-note); color: var(--text-3); }
+.status-hero-act .btn-lg { margin-top: 6px; min-width: 168px; }
+.hero-hint { font-size: 12px; color: var(--text-3); text-align: right; max-width: 24ch; line-height: 1.4; }
+.status-hero:has(.dot-ok) { border-color: rgba(30, 158, 99, 0.22); }
+.status-hero:has(.dot-err) { border-color: rgba(214, 69, 69, 0.22); }
 
-/* 日常 / 诊断数据：每格一张独立小卡（原来 5 格挤在一条长卡里，格间只有一条竖线）——
-   数值先行：--fs-metric 比标签大一档以上；卡内间距走 8px 阶梯。 */
 .stat-grid {
-  display: grid; gap: var(--gap-card);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: grid; gap: var(--gap-card); grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: var(--gap-card);
 }
-.stat-card {
-  display: flex; flex-direction: column; justify-content: center;
-  min-height: 122px; padding: var(--sp-5);
-  border-radius: var(--r-card);
-}
+.stat-card { padding: var(--sp-4) var(--sp-5); }
 .stat-label { font-size: var(--fs-note); font-weight: 500; color: var(--text-2); }
 .stat-value {
   display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2);
-  margin-top: var(--sp-2);
-  font-size: var(--fs-metric); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15;
+  margin-top: 6px;
+  font-size: var(--fs-metric); font-weight: 600; letter-spacing: -0.01em; line-height: 1.2;
   color: var(--text-strong); word-break: break-word;
 }
 .stat-value.mono { font-size: var(--fs-metric-sm); }
-/* 窄格里的日期不再折成三行：ISO 串的「日期」「时间」两段各自 nowrap，最多折两行 */
 .nb { white-space: nowrap; }
-.stat-sub { margin-top: var(--sp-2); font-size: var(--fs-note); color: var(--text-3); line-height: 1.45; }
-/* 「上次错误」有值 → 整张卡浅橙底 + 左侧色条 */
-.stat-card.stat-alert {
-  background: var(--warn-fill);
-  border-color: rgba(255, 159, 10, 0.32);
-  box-shadow: inset 3px 0 0 var(--warn), var(--shadow-1);
+.stat-sub { margin-top: 2px; font-size: var(--fs-note); color: var(--text-3); line-height: 1.45; }
+
+/* 错误 banner：只有 last_error 非空时才出现（不再做「上次错误：无」这种卡） */
+.banner {
+  display: flex; align-items: flex-start; gap: 10px;
+  margin-top: var(--gap-card); padding: 12px 16px;
+  border: 1px solid transparent; border-radius: var(--r-md);
+  background: var(--fill);
 }
-/* 错误信息是一条句子、不是数值：字降一档，别把整张卡撑成三行大字 */
-.stat-card.stat-alert .stat-value { font-size: var(--fs-metric-sm); line-height: 1.35; }
+.banner[hidden] { display: none; }
+.banner-error { background: var(--err-fill); border-color: rgba(214, 69, 69, 0.18); }
+.banner-icon { display: inline-flex; flex: none; color: var(--err); margin-top: 1px; }
+.banner-title { font-size: 13px; font-weight: 600; color: var(--text-strong); }
+.banner-text { margin-top: 2px; font-size: var(--fs-note); color: var(--text-2); line-height: 1.45; word-break: break-word; }
+.banner-text #kpi-error { color: var(--err); }
+#kpi-error-sub:not(:empty)::before { content: ' · '; }
 
-
-/* 诊断详情：默认收起 —— 冷启动那几格「- / 未计划 / 等待统计」不再铺满首屏 */
-.diag { margin-top: 14px; }
-.diag-summary {
-  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
-  padding: 13px 20px; list-style: none; cursor: pointer;
-  background: var(--material-2); border: 1px solid var(--hairline);
-  border-radius: var(--r-lg); box-shadow: var(--highlight);
-  font-size: 13.5px; font-weight: 500; color: var(--text);
-  transition: background-color 0.18s ease, border-color 0.18s ease;
+/* 底行：当前 Wi-Fi / 守卫 / 运行时长（紧凑行，不是卡）+ 账号摘要卡 */
+.status-lower {
+  display: grid; gap: var(--gap-card); grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: start; margin-top: var(--gap-card);
 }
-.diag-summary::-webkit-details-marker { display: none; }
-.diag-summary:hover { background: var(--fill); border-color: var(--hairline-2); }
-.diag-hint { font-size: 12px; font-weight: 400; color: var(--text-3); }
-.diag-caret { margin-left: auto; display: inline-flex; color: var(--text-3); transition: transform 0.22s ease; }
-.diag[open] .diag-caret { transform: rotate(180deg); }
-/* v2.1.2.0 三轮：诊断指标不再折叠，原先那两条「诊断区网格」规则随之删除
-   （.diag / .diag-summary / .diag-caret / .fold-body 仍被配置页与关于页的折叠用着，保留） */
+.facts { padding: 0 var(--sp-1); }
+.fact {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-4);
+  padding: 10px 0; border-top: 1px solid var(--hairline);
+}
+.fact:first-child { border-top: 0; }
+.fact-label { font-size: var(--fs-note); color: var(--text-2); }
+.fact-value { font-size: var(--fs-small); font-weight: 500; color: var(--text); text-align: right; }
+.fact-value.tone-ok { color: var(--ok); }
+.fact-value.tone-warn { color: var(--warn); }
+.facts-diag { margin-top: var(--sp-2); }
+.facts-diag .diag-summary { border-top: 1px solid var(--hairline); }
+.metric-grid { display: grid; gap: var(--sp-3) var(--sp-5); grid-template-columns: repeat(2, minmax(0, 1fr)); padding-top: var(--sp-2); }
+.metric-label { font-size: var(--fs-note); color: var(--text-2); }
+.metric .stat-value { margin-top: 2px; font-size: var(--fs-metric-sm); }
+.metric .stat-sub { font-size: 12px; }
 
-/* --- v2.1.2.0：表单类折叠（配置页「新建 / 覆盖方案」等）与两列表单 --- */
-.fold-body { margin-top: 12px; }
-/* v2.1.5.0：原来的 .pw-row（横排表单行）随「设置列表卡片」一起退休 ——
-   配置页 / 关于页的字段都改成一行一个设置项（见 §7.5 .set-row）。 */
-
-
+.account-card { display: flex; flex-direction: column; padding: var(--sp-5); }
+.account-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.account-card-title { font-size: var(--fs-title); font-weight: 600; }
+.account-card-body { margin: var(--sp-3) 0 0; display: flex; flex-direction: column; gap: var(--sp-2); }
+.account-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); font-size: var(--fs-small); }
+.account-row dt { color: var(--text-2); }
+.account-row dd { margin: 0; color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.account-card .btn { width: 100%; margin-top: var(--sp-4); }
 
 /* ============================================================
    7. 按钮 / 表单 / 开关 / 徽章
    ============================================================ */
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  padding: 10px 20px; border-radius: var(--r-pill);
-  border: 1px solid transparent; background: var(--accent); color: #fff;
-  font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; text-decoration: none;
-  transition: background-color 0.18s, border-color 0.18s, color 0.18s, transform 0.12s, opacity 0.15s, box-shadow 0.18s;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; padding: 0 16px; border-radius: var(--r-md);
+  border: 1px solid transparent; background: var(--accent); color: #ffffff;
+  font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; text-decoration: none;
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease, color var(--dur-1) ease, opacity var(--dur-1) ease;
   white-space: nowrap;
 }
 .btn:hover:not(:disabled) { background: var(--accent-hover); }
-.btn:active:not(:disabled) { transform: scale(0.98); }
-.btn:disabled { opacity: 0.45; cursor: not-allowed; box-shadow: none; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn-secondary {
-  background: var(--fill); color: var(--text); border-color: var(--hairline);
-  box-shadow: var(--highlight);
+  background: var(--material-solid); color: var(--text); border-color: var(--hairline);
 }
-.btn-secondary:hover:not(:disabled) { background: var(--fill-2); color: var(--text); }
-.btn-danger { background: var(--fill); color: var(--err); border-color: var(--hairline); box-shadow: var(--highlight); }
-.btn-danger:hover:not(:disabled) { background: var(--err-fill); color: var(--err); border-color: rgba(255, 69, 58, 0.35); }
-.btn-lg { padding: 15px 34px; font-size: 15.5px; font-weight: 600; min-width: 208px; border-radius: var(--r-pill); }
-/* 小尺寸按钮（四轮加）：给「服务与维护」这种角落里的次要操作——窄栏里四个默认尺寸按钮
-   会占掉两行、看着比标题还重，缩一档就只占一行多，主次也更清楚 */
-.btn-sm { padding: 7px 14px; font-size: 13px; gap: 5px; }
+.btn-secondary:hover:not(:disabled) { background: var(--fill); color: var(--text); }
+.btn-danger { background: var(--material-solid); color: var(--err); border-color: var(--hairline); }
+.btn-danger:hover:not(:disabled) { background: var(--err-fill); color: var(--err); border-color: rgba(214, 69, 69, 0.28); }
+.btn-lg { height: 40px; padding: 0 20px; font-size: 14.5px; font-weight: 600; min-width: 160px; }
+.btn-sm { height: 28px; padding: 0 12px; font-size: 13px; gap: 4px; }
 .btn-spinner {
-  display: none; width: 14px; height: 14px; border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.45); border-top-color: #fff;
+  display: none; width: 13px; height: 13px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.45); border-top-color: #ffffff;
   animation: spin 0.7s linear infinite;
 }
 .btn.loading .btn-spinner { display: inline-block; }
+.btn-secondary .btn-spinner { border-color: var(--accent-soft); border-top-color: var(--accent); }
 @keyframes spin { to { transform: rotate(360deg); } }
-.btn-row { display: flex; gap: 10px; flex-wrap: wrap; }
-.section { margin-bottom: var(--gap-card); }
-.section-head { margin-bottom: var(--gap-field); }
-.section-title { font-size: 17px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.section-desc { font-size: 13px; color: var(--text-2); margin-top: 5px; line-height: 1.5; }
+.btn-row { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+
 .field { position: relative; margin-bottom: var(--gap-field); }
 .field:last-child { margin-bottom: 0; }
-.field > label:not(.switch) { display: block; font-size: 13px; font-weight: 500; margin-bottom: 7px; color: var(--text-2); }
+.field > label:not(.switch) { display: block; font-size: var(--fs-small); font-weight: 500; margin-bottom: 6px; color: var(--text-2); }
 .field input[type=text], .field input[type=number], .field input[type=password],
 .field select, .log-toolbar input {
-  width: 100%; padding: 11px 13px; font: inherit; font-size: 14.5px;
-  color: var(--text); background: var(--fill);
-  border: 1px solid var(--hairline); border-radius: var(--r-sm);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.03);
-  transition: border-color 0.18s, box-shadow 0.18s, background-color 0.18s;
+  width: 100%; padding: 9px 12px; font: inherit; font-size: var(--fs-body);
+  color: var(--text); background: var(--material-solid);
+  border: 1px solid var(--hairline); border-radius: var(--r-md);
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-1) ease, background-color var(--dur-1) ease;
 }
 .field select {
-  appearance: none; -webkit-appearance: none; padding-right: 38px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%2386868b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat; background-position: right 14px center;
+  appearance: none; -webkit-appearance: none; padding-right: 34px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%238a91a1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center;
 }
 .field input:focus, .field select:focus, .log-toolbar input:focus {
   outline: none; border-color: var(--accent); background: var(--material-solid);
-  box-shadow: 0 0 0 4px var(--accent-soft);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
-.field input.is-invalid, .field select.is-invalid { border-color: var(--err); box-shadow: 0 0 0 4px var(--err-fill); }
-.field input[type=number].cfg-lg, .field input[type=text].cfg-lg { padding: 13px 15px; font-size: 15px; }
-/* v2.1.1.0：Wi-Fi 名「点一下就填」——当前 SSID 一行 + 可点选的名字 */
-.ssid-bar { display: flex; align-items: center; gap: 10px; margin: 8px 0 2px; flex-wrap: wrap; font-size: 13px; }
-.ssid-bar b { font-weight: 600; }
-.ssid-bar button, .ssid-chips button { border: 1px solid rgba(127,127,127,.35); background: transparent;
-  color: inherit; border-radius: 999px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
-.ssid-bar button:hover, .ssid-chips button:hover { border-color: rgba(127,127,127,.75); }
-.ssid-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
-.ssid-chips .ssid-hint { font-size: 12px; opacity: .6; }
-.hint { font-size: 12.5px; color: var(--text-3); margin-top: 6px; line-height: 1.45; }
-.err { font-size: 12.5px; color: var(--err); margin-top: 6px; }
+.field input.is-invalid, .field select.is-invalid { border-color: var(--err); box-shadow: 0 0 0 3px var(--err-fill); }
+.field input[type=number].cfg-lg, .field input[type=text].cfg-lg { padding: 11px 13px; font-size: var(--fs-body); }
+.hint { font-size: var(--fs-note); color: var(--text-3); margin-top: 6px; line-height: 1.45; }
+.err { font-size: var(--fs-note); color: var(--err); margin-top: 6px; }
 .err:empty { display: none; }
+.field-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+.field-foot > .hint { margin: 0; }
+
+/* 密码框「显示 / 隐藏」（只切 input.type，不碰任何存储逻辑） */
+.pwd-field { position: relative; display: flex; align-items: center; width: 100%; }
+.pwd-field > input {
+  width: 100%; padding: 8px 38px 8px 12px; font: inherit; font-size: var(--fs-body);
+  color: var(--text); background: var(--material-solid);
+  border: 1px solid var(--hairline); border-radius: var(--r-md);
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-1) ease;
+}
+.pwd-field > input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.pwd-field > input.is-invalid { border-color: var(--err); box-shadow: 0 0 0 3px var(--err-fill); }
+.pwd-toggle {
+  position: absolute; right: 5px; width: 26px; height: 26px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; background: transparent; color: var(--text-3); cursor: pointer; border-radius: var(--r-xs);
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+.pwd-toggle:hover { background: var(--fill); color: var(--text); }
+.pwd-toggle.is-on { color: var(--accent); }
+
 .switch { position: relative; display: inline-flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
 .switch input { position: absolute; width: 1px; height: 1px; opacity: 0; margin: 0; }
 .switch .track {
-  position: relative; width: 48px; height: 29px; border-radius: var(--r-pill);
-  background: var(--track); flex: none; transition: background-color 0.22s ease;
+  position: relative; width: 40px; height: 23px; border-radius: var(--r-pill);
+  background: var(--track); flex: none; transition: background-color var(--dur-2) ease;
 }
 .switch .track::after {
   content: ''; position: absolute; top: 2px; left: 2px;
-  width: 25px; height: 25px; border-radius: 50%; background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28); transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1);
+  width: 19px; height: 19px; border-radius: 50%; background: #ffffff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24); transition: transform var(--dur-2) var(--ease);
 }
-/* v2.1.5.0：开关打开 = 主色（全站只有一个强调色；绿色仍留给「已登录」这类状态点） */
 .switch input:checked + .track { background: var(--accent); }
-.switch input:checked + .track::after { transform: translateX(19px); }
-.switch input:focus-visible + .track { outline: 3px solid var(--accent-soft); outline-offset: 2px; }
-.switch-label { font-size: 14px; font-weight: 500; color: var(--text); }
+.switch input:checked + .track::after { transform: translateX(17px); }
+.switch input:focus-visible + .track { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+.switch-label { font-size: var(--fs-small); color: var(--text); }
+
 .badge {
-  display: inline-flex; align-items: center; gap: 5px;
-  font-size: 12px; font-weight: 500; padding: 3px 9px;
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11.5px; font-weight: 500; padding: 2px 8px;
   border-radius: var(--r-pill); border: 1px solid transparent; white-space: nowrap;
 }
 .badge-ok { background: var(--ok-fill); color: var(--ok); }
 .badge-err { background: var(--err-fill); color: var(--err); }
 .badge-muted { background: var(--fill); color: var(--text-2); border-color: var(--hairline); }
-.card-alert { border-color: rgba(255, 69, 58, 0.40); }
-.save-bar {
-  position: sticky; bottom: 16px; z-index: 20;
-  display: flex; justify-content: flex-end; gap: 12px; align-items: center; flex-wrap: wrap;
-  padding: 12px 14px 12px 18px;
-  background: var(--material-strong); border: 1px solid var(--hairline);
-  border-radius: var(--r-lg); box-shadow: var(--shadow-lift), var(--highlight);
-  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
-}
-.save-bar .muted { margin-right: auto; font-size: 13px; }
-.config-io-row { display: flex; gap: 10px; margin: 16px 0; flex-wrap: wrap; }
 
 /* ============================================================
-   7.5 设置列表卡片（v2.1.5.0，FlClash 风）
-
-   一行一个设置项：左「标签 + 说明」，右「当前值 / 控件」，行间一条发丝线；
-   进阶项继续用 details 折叠，折起来后仍属于同一张列表卡。
+   7.5 设置列表（一行一个设置项：标签 + 一行说明 / 右侧 300px 控件）
    ============================================================ */
 .set-list { display: flex; flex-direction: column; }
 .set-row {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  display: grid; grid-template-columns: minmax(0, 1fr) 300px;
   align-items: center; gap: var(--sp-2) var(--sp-5);
   padding: var(--pad-row);
   border-top: 1px solid var(--hairline);
@@ -2965,431 +2906,375 @@ a:hover { color: var(--accent-hover); }
 .set-row:last-child { padding-bottom: 0; }
 .set-main { min-width: 0; }
 .set-label { display: block; font-size: var(--fs-item); font-weight: 500; color: var(--text); }
-.set-hint { margin-top: var(--sp-1); font-size: var(--fs-note); color: var(--text-3); line-height: 1.45; }
+.set-hint { margin-top: 2px; font-size: var(--fs-note); color: var(--text-3); line-height: 1.45; }
 .set-main .err { margin-top: var(--sp-1); }
 .set-ctl { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); min-width: 0; }
-/* 右栏控件：定宽右对齐，一眼能扫到「现在是多少」；聚焦时才亮起主色环 */
 .set-ctl > input[type=text], .set-ctl > input[type=number],
-.set-ctl > input[type=password], .set-ctl > select {
-  width: 200px; max-width: 100%; margin: 0;
-  padding: 9px 12px; font: inherit; font-size: var(--fs-body); color: var(--text);
-  background: var(--fill); border: 1px solid transparent; border-radius: var(--r-sm);
-  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease, box-shadow var(--dur-1) ease;
+.set-ctl > input[type=password], .set-ctl > select, .set-ctl > .pwd-field {
+  width: 100%; max-width: 320px; margin: 0;
+  padding: 8px 12px; font: inherit; font-size: var(--fs-body); color: var(--text);
+  background: var(--material-solid); border: 1px solid var(--hairline); border-radius: var(--r-md);
+  transition: border-color var(--dur-1) ease, box-shadow var(--dur-1) ease;
 }
+.set-ctl > .pwd-field { padding: 0; border: 0; background: transparent; }
 .set-ctl > select {
-  width: 208px; appearance: none; -webkit-appearance: none; padding-right: 32px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%2386868b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  appearance: none; -webkit-appearance: none; padding-right: 32px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5l5-5' fill='none' stroke='%238a91a1' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 12px center;
 }
-.set-ctl > input[type=number] { width: 132px; }
+.set-ctl > input[type=number] { max-width: 160px; text-align: left; }
 .set-ctl > input:focus, .set-ctl > select:focus {
-  outline: none; background: var(--material-solid);
-  border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .set-ctl > input.is-invalid, .set-ctl > select.is-invalid {
   border-color: var(--err); box-shadow: 0 0 0 3px var(--err-fill);
 }
-/* 设置行里的开关：标签已经在左边，开关自身不再重复文字 */
 .set-ctl .switch { justify-content: flex-end; }
 .set-ctl .switch .switch-label { display: none; }
-/* 整行一块（输入框 + 当前 Wi-Fi + 候选药丸这类多行内容） */
 .set-row-block { display: block; }
-.set-row-block .set-ctl { justify-content: stretch; margin-top: var(--sp-2); }
-.set-row-block .set-ctl > input { width: 100%; }
-/* 块级行里的横排控件（输入框 + 药丸 + 按钮） */
-.set-ctl-inline { flex-wrap: wrap; }
+.set-row-block .set-ctl {
+  flex-direction: column; align-items: stretch; justify-content: flex-start;
+  margin-top: var(--sp-2);
+}
+.set-row-block .set-ctl > input[type=text], .set-row-block .set-ctl > select,
+.set-row-block .set-ctl > .pwd-field { width: 100%; max-width: 100%; }
+/* 块级行里的横排控件（输入框 + 药丸 + 按钮）仍是一行（选择器要压过 .set-row-block .set-ctl） */
+.set-row-block .set-ctl.set-ctl-inline { flex-direction: row; align-items: center; flex-wrap: wrap; }
+.set-row-block .set-ctl.set-ctl-inline > input[type=text] { width: auto; max-width: 100%; }
+.set-ctl-inline { flex-direction: row; align-items: center; flex-wrap: wrap; }
 .set-ctl-inline > input[type=text] { width: auto; }
-/* 设置卡片内部：段落标题与折叠摘要都收敛成「列表的行」 */
 .set-card > .set-list { margin-top: var(--sp-2); }
-.set-card .diag { margin-top: var(--sp-3); }
-.set-card .diag-summary {
-  background: transparent; border: 0; border-top: 1px solid var(--hairline);
-  border-radius: 0; box-shadow: none;
-  padding: var(--pad-row); font-size: var(--fs-item); font-weight: 500;
+
+/* 可折叠的分区卡（进阶设置） */
+.fold-card { padding: 0; }
+.fold-card > summary {
+  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
+  padding: var(--sp-4) var(--sp-5); list-style: none; cursor: pointer; border-radius: var(--r-card);
 }
-.set-card .diag-summary:hover { background: var(--fill); }
-.set-card .btn-row { margin-top: var(--sp-4); }
-.set-card > .err { margin-top: var(--sp-2); }
+.fold-card > summary::-webkit-details-marker { display: none; }
+.fold-card > summary:hover { background: var(--fill); }
+.fold-card-title { font-size: var(--fs-title); font-weight: 600; color: var(--text-strong); }
+.fold-card-hint { font-size: var(--fs-note); color: var(--text-3); min-width: 0; }
+.fold-card > summary .badge { margin-left: auto; }
+.fold-card > summary .diag-caret { margin-left: 0; }
+.fold-card[open] > summary { border-bottom: 1px solid var(--hairline); border-radius: var(--r-card) var(--r-card) 0 0; }
+.fold-card-body { padding: var(--sp-4) var(--sp-5) var(--sp-5); }
+.fold-card-body > .set-list { margin-top: 0; }
+
+/* 折叠（details）通用 */
+.diag { margin-top: var(--sp-3); }
+.diag-summary {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 12px; list-style: none; cursor: pointer;
+  background: transparent; border: 1px solid var(--hairline);
+  border-radius: var(--r-md); box-shadow: none;
+  font-size: var(--fs-small); font-weight: 500; color: var(--text);
+  transition: background-color var(--dur-1) ease, border-color var(--dur-1) ease;
+}
+.diag-summary::-webkit-details-marker { display: none; }
+.diag-summary:hover { background: var(--fill); border-color: var(--hairline-2); }
+.diag-hint { font-size: 12px; font-weight: 400; color: var(--text-3); }
+.diag-caret { margin-left: auto; display: inline-flex; color: var(--text-3); transition: transform var(--dur-2) ease; }
+.diag[open] .diag-caret { transform: rotate(180deg); }
+.fold-body { margin-top: var(--sp-2); }
+
+/* Wi-Fi 名「点一下就填」 */
+.ssid-bar { display: flex; align-items: center; gap: 10px; margin: 6px 0 2px; flex-wrap: wrap; font-size: var(--fs-note); color: var(--text-2); }
+.ssid-bar b { font-weight: 600; color: var(--text); }
+.ssid-bar button, .ssid-chips button {
+  border: 1px solid var(--hairline); background: var(--material-solid);
+  color: var(--text-2); border-radius: var(--r-pill); padding: 3px 10px; font-size: 12px; cursor: pointer;
+  transition: border-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+.ssid-bar button:hover, .ssid-chips button:hover { border-color: var(--hairline-2); color: var(--text); }
+.ssid-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 4px; }
+.ssid-chips .ssid-hint { font-size: 12px; color: var(--text-3); }
 
 /* ============================================================
-   8. 日志终端
+   8. 配置页：单列主表单（最大 760）+ 页脚操作栏（不吸底）
    ============================================================ */
-.log-toolbar {
-  display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap;
-  margin-bottom: var(--sp-4); padding: var(--sp-2);
-  background: var(--fill); border: 1px solid var(--hairline);
-  border-radius: var(--r-pill);
+.cfg-wrap { max-width: 760px; margin: 0 auto; }
+.cfg-wrap > .card.section, .cfg-wrap > .fold-card { margin-bottom: var(--gap-card); }
+.config-io-row {
+  display: flex; gap: var(--sp-2); margin: var(--sp-4) 0; flex-wrap: wrap; align-items: center;
 }
-.log-toolbar .grow { flex: 1 1 240px; min-width: 180px; }
-.log-toolbar > input[type=text] {
-  flex: 1 1 240px; width: auto; min-width: 160px; margin: 0;
-  padding: 8px 15px; font: inherit; font-size: var(--fs-body); color: var(--text);
-  background: var(--material-solid); border: 1px solid var(--hairline);
-  border-radius: var(--r-pill);
-}
-.log-toolbar > input[type=text]:focus {
-  outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
-}
-.log-toolbar .btn { padding: 7px 15px; font-size: var(--fs-small); }
-.log-toolbar .switch .switch-label { font-size: var(--fs-small); font-weight: 500; }
-
-
-.log-box {
-  background: var(--terminal); color: var(--terminal-text);
-  border: 1px solid var(--hairline); border-radius: var(--r-md);
-  padding: 16px 18px; height: min(56vh, 520px); overflow: auto;
-  font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-all;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.03);
-}
-.log-box.is-empty { color: var(--terminal-dim); font-style: italic; }
-/* v2.1.2.0 二轮：这行状态挪到了终端窗口的顶栏里，所以不再是「一块底 + 内边距」，
-   而是一排靠右的等宽小字（数字对齐用 tabular-nums，跳动时不晃） */
-.log-meta {
-  display: flex; gap: 14px; flex-wrap: wrap; margin-left: auto;
-  font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums;
-}
-（v2.1.5.0）：底槽 + 选中项浮起成主色药丸 ——
-   用于日志等级过滤；选中项由 JS 切 .chip-active（类名沿用，行为零改动）。 */
-.segctl {
-  display: inline-flex; align-items: center; gap: 2px; padding: 3px;
-  background: var(--material-solid); border: 1px solid var(--hairline);
-  border-radius: var(--r-pill);
-}
-.segctl .chip {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  border: 0; background: transparent; color: var(--text-2);
-  font: inherit; font-size: var(--fs-small); font-weight: 500; line-height: 1.2;
-  padding: 6px 14px; border-radius: var(--r-pill); cursor: pointer; user-select: none;
-  transition: background-color var(--dur-1) ease, color var(--dur-1) ease, box-shadow var(--dur-1) ease;
-}
-.segctl .chip:hover { background: var(--fill); color: var(--text); }
-.segctl .chip:active { transform: scale(0.97); }
-.segctl .chip.chip-active {
-  background: var(--accent); color: #fff; font-weight: 600;
-  box-shadow: 0 4px 12px -6px rgba(107, 92, 255, 0.55);
-}
-/* 等级语义只在选中项前面留一个小圆点（主色只有一个，状态色只做标记） */
-.segctl .chip[data-level="warning"]::before,
-.segctl .chip[data-level="error"]::before {
-  content: ''; width: 6px; height: 6px; border-radius: 50%; flex: none;
-}
-.segctl .chip[data-level="warning"]::before { background: var(--warn); }
-.segctl .chip[data-level="error"]::before { background: var(--err); }
-
-
-/* ============================================================
-   9. 关于面板
-   ============================================================ */
-/* 数据与文件位置：也是「左标签 / 右内容」的列表行，行间一条发丝线 */
-.info { margin: 0; font-size: var(--fs-body); }
-.info-row {
-  display: grid; grid-template-columns: 92px minmax(0, 1fr);
-  gap: var(--sp-3) var(--sp-4); align-items: start;
-  padding: var(--pad-row); border-top: 1px solid var(--hairline);
-}
-.info-row:first-child { border-top: 0; padding-top: var(--sp-1); }
-.info dt { color: var(--text-2); font-size: var(--fs-small); line-height: 1.6; }
-.info dd { margin: 0; word-break: break-all; color: var(--text); }
-
-/* 路径块（四轮修）：以前是 inline 的小药丸，长路径会在中间断成两截「半个圆角框」；
-   改成块级容器，长路径在同一个圆角块里换行。
-   换行点也只给在目录分隔符之后（见 code.path .seg）——不会再断出「config.js / on」
-   这种半截文件名。 */
-code.path {
-  display: block;
-  background: var(--fill); border: 1px solid var(--hairline); border-radius: var(--r-xs);
-  padding: 5px 10px; font-size: 12.5px; color: var(--text-2);
-  line-height: 1.5;
-}
-/* 每一段（含末尾的 \ 或 /）是一个 inline-block：段内不折行，只允许在段边界换行；
-   万一某一段本身比容器还长，才退化成段内断字（不会溢出卡片）。
-   注意：这里不能用 overflow-wrap: anywhere / break-word 写在 code.path 上 ——
-   实测它会让浏览器抢在段边界之前把路径从中间劈开。 */
-code.path .seg { display: inline-block; max-width: 100%; overflow-wrap: anywhere; vertical-align: top; }
-.link-row { display: flex; gap: 10px; flex-wrap: wrap; }
-
-/* ============================================================
-   10. Toast 通知
-   ============================================================ */
-.toasts {
-  position: fixed; top: 18px; right: 18px; z-index: 100;
-  display: flex; flex-direction: column; gap: 10px;
-  max-width: min(92vw, 380px); pointer-events: none;
-}
-.toast {
-  display: flex; gap: 10px; align-items: flex-start;
-  background: var(--material-strong); border: 1px solid var(--hairline);
-  border-radius: var(--r-md); box-shadow: var(--shadow-lift), var(--highlight);
-  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
-  padding: 12px 15px; font-size: 13.5px; color: var(--text);
-  animation: toastIn 0.26s cubic-bezier(0.32, 0.72, 0, 1);
-}
-.toast.out { animation: toastOut 0.24s ease forwards; }
-.toast-icon { display: inline-flex; flex: none; margin-top: 1px; color: var(--accent); }
-.toast.success .toast-icon { color: var(--ok); }
-.toast.error .toast-icon { color: var(--err); }
-.toast.warn .toast-icon { color: #ff9f0a; }
-.toast-msg { word-break: break-word; }
-@keyframes toastIn { from { opacity: 0; transform: translateX(20px) scale(0.98); } to { opacity: 1; transform: none; } }
-@keyframes toastOut { to { opacity: 0; transform: translateX(20px); } }
-
-/* ============================================================
-   11. 升级横幅 — 中性 / 警示 / 危险 / 成功 四态
-   ============================================================ */
-.update-banner {
-  display: flex; align-items: flex-start; gap: 14px;
-  padding: 16px; margin-bottom: 14px;
+.config-io-hint { font-size: var(--fs-note); color: var(--text-3); }
+.save-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap;
+  padding: var(--sp-3) var(--sp-4) var(--sp-3) var(--sp-5);
   background: var(--material); border: 1px solid var(--hairline);
-  border-radius: var(--r-lg); box-shadow: var(--shadow-1), var(--highlight);
-  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
-  animation: panelFadeIn 0.26s cubic-bezier(0.32, 0.72, 0, 1);
+  border-radius: var(--r-card); box-shadow: var(--shadow-1);
 }
-.update-banner[hidden] { display: none; }
-.update-banner-icon {
-  width: 34px; height: 34px; flex: none;
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--fill); color: var(--text-2);
-  border-radius: 50%;
-}
-.update-banner-body { flex: 1 1 auto; min-width: 0; }
-.update-banner-title { font-size: 14.5px; font-weight: 600; color: var(--text-strong); margin-bottom: 3px; letter-spacing: -0.01em; }
-.update-banner-desc { font-size: 13px; color: var(--text-2); word-break: break-word; }
-.update-progress {
-  margin-top: 10px; height: 5px; border-radius: var(--r-pill);
-  background: var(--fill-2); overflow: hidden;
-}
-.update-progress[hidden] { display: none; }
-.update-progress-bar {
-  height: 100%; background: var(--accent); border-radius: var(--r-pill);
-  transition: width 0.2s ease;
-}
-.update-banner-action {
-  flex: none; padding: 7px 15px; border-radius: var(--r-pill);
-  border: 1px solid var(--hairline); background: var(--fill); color: var(--text);
-  font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
-  transition: background-color 0.16s, color 0.16s;
-}
-.update-banner-action[hidden] { display: none; }
-.update-banner-action:hover { background: var(--fill-2); }
-.update-banner-dismiss {
-  flex: none; width: 30px; height: 30px; padding: 0;
-  display: inline-flex; align-items: center; justify-content: center;
-  border: 0; background: transparent; color: var(--text-3);
-  cursor: pointer; border-radius: 50%;
-  font-size: 13px; line-height: 1;
-  transition: background-color 0.16s, color 0.16s;
-}
-.update-banner-dismiss:hover { background: var(--fill-2); color: var(--text); }
-.update-banner.warn { border-color: rgba(255, 159, 10, 0.45); }
-.update-banner.warn .update-banner-icon { background: var(--warn-fill); color: var(--warn); }
-.update-banner.warn .update-progress-bar { background: #ff9f0a; }
-.update-banner.error { border-color: rgba(255, 69, 58, 0.45); }
-.update-banner.error .update-banner-icon { background: var(--err-fill); color: var(--err); }
-.update-banner.success { border-color: rgba(48, 209, 88, 0.45); }
-.update-banner.success .update-banner-icon { background: var(--ok-fill); color: var(--ok); }
-.update-banner-link { font-size: 13px; font-weight: 500; }
+.save-status { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.save-status #config-state { font-size: 13px; color: var(--text-2); }
+.save-status #config-state.is-dirty { color: var(--text-strong); font-weight: 500; }
+.save-dirty { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+.save-dirty[hidden] { display: none; }
+.save-actions { display: flex; align-items: center; gap: var(--sp-2); }
 
 /* ============================================================
-   13. 动效与细节（v2.1.2.0 重做）—— 统一节奏，不再到处各写各的
+   9. 日志页：终端窗口（保留造型，只做得更紧凑）
    ============================================================ */
-:root {
-  --ease: cubic-bezier(0.32, 0.72, 0, 1);
-  --dur-1: 0.16s;   /* 悬停 / 按压 */
-  --dur-2: 0.28s;   /* 折叠 / 弹层 */
-  --dur-3: 0.42s;   /* 进场 */
-}
-
-/* —— 进场：切换标签页时，卡片依次浮起（错峰收得很紧，总时长 ≈0.35s，不拖沓） —— */
-@keyframes cardIn { from { opacity: 0; transform: translateY(12px) scale(0.996); } to { opacity: 1; transform: none; } }
-.panel.active .card { animation: cardIn var(--dur-2) var(--ease) backwards; }
-.panel.active > .card:nth-child(1), .panel.active .page-col > .card:nth-child(1) { animation-delay: 0s; }
-.panel.active > .card:nth-child(2), .panel.active .page-col > .card:nth-child(2) { animation-delay: 0.04s; }
-.panel.active > .card:nth-child(3), .panel.active .page-col > .card:nth-child(3) { animation-delay: 0.08s; }
-.panel.active .page-col > .card:nth-child(4) { animation-delay: 0.12s; }
-.panel.active .page-col > .card:nth-child(n+5) { animation-delay: 0.16s; }
-
-/* —— 状态变化：主状态卡脉冲一圈，让人看见「通了 / 断了」 —— */
-@keyframes statePulse {
-  0% { box-shadow: 0 0 0 0 rgba(107, 92, 255, 0.30), var(--shadow-2); }
-  70% { box-shadow: 0 0 0 16px rgba(107, 92, 255, 0), var(--shadow-2); }
-  100% { box-shadow: 0 0 0 0 rgba(107, 92, 255, 0), var(--shadow-2); }
-}
-/* 用 id 而不是纯类选择器：`.panel.active .card`（3 个类）会盖掉 `.lead-state.flash`，
-   那脉冲就永远播不出来（层叠优先级坑，实测过） */
-#card-online.flash, .lead-state.flash { animation: statePulse 0.95s var(--ease); }
-
-/* —— 数值变了就眨一下（不然盯着看不出它动过） —— */
-@keyframes valueFlash { 0% { color: var(--accent); transform: translateY(-1px); } 100% { color: inherit; transform: none; } }
-.stat-value.flash, .status-word.flash { animation: valueFlash 0.7s ease; }
-
-/* —— 折叠：展开时内容淡入上浮（箭头旋转已有） —— */
-@keyframes foldIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
-details[open] > .fold-body { animation: foldIn var(--dur-2) var(--ease); }
-details.diag > summary:active .diag-caret { transform: scale(0.9); }
-
-/* —— 按钮：悬停抬起 + 按下回弹 + 键盘焦点环 —— */
-.btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 20px -8px rgba(40, 40, 80, 0.45); }
-.btn:active:not(:disabled) { transform: translateY(0) scale(0.975); }
-.btn:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 2px; }
-/* 状态主卡里的「立即登录」：首屏唯一的主操作，比普通大按钮再重一档（主色投影托起来） */
-.status-hero-act .btn-lg {
-  min-width: 214px; padding: 16px 36px; font-size: 16px;
-  box-shadow: 0 14px 30px -16px var(--accent), 0 1px 2px rgba(0, 0, 0, 0.08);
-}
-.status-hero-act .btn-lg:hover:not(:disabled) { box-shadow: 0 16px 34px -14px var(--accent); }
-
-/* v2.1.5.0：卡片不再悬停跳动（FlClash 的卡片是安静底板），悬停只让阴影深一档 */
-
-/* —— 标签页：底色平滑 + 选中的图标弹一下 —— */
-.tab { transition: background-color var(--dur-1) ease, color var(--dur-1) ease, box-shadow var(--dur-1) ease; }
-@keyframes tabPop { 0% { transform: scale(0.85); } 60% { transform: scale(1.08); } 100% { transform: none; } }
-.tab[aria-selected="true"] svg { animation: tabPop 0.34s var(--ease); }
-
-/* —— 表单：聚焦环随主题色；配置页不再把输入框拉成 1000px 长条 —— */
-.card.section .field > input:not([type="checkbox"]):not([type="file"]),
-.card.section .field > select { max-width: 560px; }
-.card.section .field > input[type="number"] { max-width: 200px; }
-/* 设置列表（.set-row）里的控件宽度由 §7.5 统一定义，这里只管普通表单字段 */
-.field input:focus-visible, .field select:focus-visible {
-  outline: none; border-color: var(--accent);
-  box-shadow: 0 0 0 3.5px var(--accent-soft);
-}
-
-/* —— 表单尾部行：说明在左、按钮在右（不再是孤零零一个按钮） —— */
-.field-foot { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
-.field-foot > .hint { margin: 0; }
-
-/* —— 关于页：版本大卡 + 更新（结论 / 流水 / 设置列表）+ 数据与维护两栏 —— */
-.about-hero {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--sp-5); align-items: center;
-  padding: var(--sp-6); position: relative; overflow: hidden;
-}
-/* 版本大卡右上角一层极淡主色光（纯装饰，不吃点击） */
-.about-hero::before {
-  content: ''; position: absolute; top: -45%; right: -8%;
-  width: 340px; height: 340px; pointer-events: none;
-  background: radial-gradient(circle at 50% 50%, var(--accent-soft) 0%, transparent 68%);
-}
-.about-mark {
-  width: 76px; height: 76px; flex: none; border-radius: var(--r-lg);
-  display: inline-flex; align-items: center; justify-content: center;
-  background: var(--material-solid); border: 1px solid var(--hairline);
-  box-shadow: var(--shadow-1); overflow: hidden;
-}
-.about-mark img { width: 46px; height: 46px; object-fit: contain; display: block; }
-.about-mark svg { color: var(--accent); }
-.about-hero-main { min-width: 0; position: relative; }
-.about-name { font-size: var(--fs-item); font-weight: 500; color: var(--text-2); letter-spacing: 0; }
-.about-ver {
-  display: block; margin-top: var(--sp-1);
-  font-size: var(--fs-version); font-weight: 700; letter-spacing: -0.03em; line-height: 1.05;
-  color: var(--text-strong); font-variant-numeric: tabular-nums;
-}
-.about-codename { display: block; margin-top: var(--sp-1); font-size: var(--fs-small); color: var(--text-3); }
-.about-tagline { margin: var(--sp-2) 0 0; font-size: var(--fs-small); color: var(--text-2); }
-.about-meta {
-  margin: var(--sp-3) 0 0; display: flex; align-items: center; gap: var(--sp-2);
-  flex-wrap: wrap; font-size: var(--fs-note); color: var(--text-3);
-}
-.about-hero-side { display: grid; gap: var(--sp-2); grid-template-columns: repeat(2, minmax(108px, auto)); }
-.about-cols { display: grid; gap: var(--gap-card); grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); align-items: start; }
-.about-stats { display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: var(--sp-2) 0 var(--sp-4); }
-.about-stat {
-  padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md);
-  background: var(--fill); border: 1px solid transparent;
-}
-.about-stat-label { font-size: var(--fs-note); color: var(--text-2); }
-.about-stat-value {
-  margin-top: var(--sp-1); font-size: var(--fs-item); font-weight: 600;
-  color: var(--text-strong); word-break: break-word;
-}
-.about-callout {
-  display: flex; align-items: flex-start; gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-4); border-radius: var(--r-md);
-  background: var(--accent-softer); border: 1px solid var(--accent-soft);
-  font-size: var(--fs-small); color: var(--text);
-}
-.about-callout.is-ok { background: var(--ok-fill); border-color: rgba(48, 209, 88, 0.35); }
-.about-callout.is-warn { background: var(--warn-fill); border-color: rgba(255, 159, 10, 0.40); }
-.about-callout.is-err { background: var(--err-fill); border-color: rgba(255, 69, 58, 0.40); }
-.about-callout svg { flex: none; margin-top: 2px; }
-.about-log-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-top: var(--sp-4); }
-.about-log-head .diag-hint { margin-left: auto; }
-/* 终端小窗：像个真终端 */
-.log-box.mini { height: auto; max-height: 260px; margin-top: var(--sp-2); font-size: 12px; position: relative; }
-
-
-/* —— 页面两栏布局（配置页与状态页共用）：左主右辅，窄屏塌成一栏 ——
-   用户要的「左右放」= 像配置页那样把**卡片**分两栏，而不是把表单字段排成一行。 */
-.page-cols { display: grid; gap: var(--gap-card); grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: start; }
-.page-col { display: grid; gap: var(--gap-card); align-content: start; min-width: 0; }
-/* 列内用 gap 排版，卡片自己的 margin-bottom / margin-top 会变成双倍间距 */
-.page-col > .card.section, .page-col > details, .page-col > .card { margin-bottom: 0; }
-.page-col > .status-hero, .page-col > .stat-grid { margin-top: 0; }
-@media (max-width: 980px) { .page-cols { grid-template-columns: minmax(0, 1fr); } }
-
-/* —— 日志页：终端窗口（顶栏一行放标题与实时状态） —— */
-.log-window { padding: var(--pad-card); }
-.log-window-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.log-window { padding: 0; overflow: hidden; }
+.log-window-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--hairline); }
 .log-dots { display: inline-flex; gap: 5px; flex: none; }
-.log-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--track); }
+.log-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--track); }
 .log-dots i:nth-child(1) { background: #ff5f57; }
 .log-dots i:nth-child(2) { background: #febc2e; }
 .log-dots i:nth-child(3) { background: #28c840; }
 .log-window-title { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.log-meta {
+  display: flex; gap: 14px; flex-wrap: wrap; margin-left: auto;
+  font-size: 12px; color: var(--text-3); font-variant-numeric: tabular-nums;
+}
+.log-toolbar {
+  display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap;
+  margin: 0; padding: 10px 16px; background: transparent;
+  border: 0; border-bottom: 1px solid var(--hairline); border-radius: 0;
+}
+.log-toolbar .grow { flex: 1 1 220px; min-width: 160px; }
+.log-toolbar > input[type=text] {
+  flex: 1 1 220px; width: auto; min-width: 160px; margin: 0;
+  padding: 6px 12px; font: inherit; font-size: var(--fs-body); color: var(--text);
+  background: var(--material-solid); border: 1px solid var(--hairline);
+  border-radius: var(--r-md);
+}
+.log-toolbar > input[type=text]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.log-toolbar .btn { height: 30px; padding: 0 12px; font-size: 13px; }
+.log-toolbar .switch .switch-label { font-size: 13px; font-weight: 400; color: var(--text-2); }
+.segctl {
+  display: inline-flex; align-items: center; gap: 2px; padding: 2px;
+  background: var(--fill); border: 1px solid var(--hairline);
+  border-radius: var(--r-pill);
+}
+.segctl .chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  border: 0; background: transparent; color: var(--text-2);
+  font: inherit; font-size: 12.5px; font-weight: 500; line-height: 1.2;
+  padding: 4px 11px; border-radius: var(--r-pill); cursor: pointer; user-select: none;
+  transition: background-color var(--dur-1) ease, color var(--dur-1) ease;
+}
+.segctl .chip:hover { color: var(--text); }
+.segctl .chip.chip-active { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.segctl .chip[data-level="warning"]::before,
+.segctl .chip[data-level="error"]::before {
+  content: ''; width: 5px; height: 5px; border-radius: 50%; flex: none;
+}
+.segctl .chip[data-level="warning"]::before { background: var(--warn); }
+.segctl .chip[data-level="error"]::before { background: var(--err); }
+.log-box {
+  background: var(--terminal); color: var(--terminal-text);
+  border: 0; border-radius: 0; margin: 0;
+  padding: 14px; height: min(58vh, 520px); overflow: auto;
+  font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-all;
+}
+.log-box.is-empty { color: var(--terminal-dim); font-style: italic; }
 .log-diag-cols { display: grid; gap: var(--gap-card); grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+.log-box.mini { height: auto; max-height: 220px; margin-top: var(--sp-2); font-size: 12px; border-radius: var(--r-md); padding: 12px 14px; }
 
-@media (max-width: 720px) {
-  :root {
-    --pad-card: var(--sp-4);
-    --fs-hero: 30px;
-    --fs-metric: 23px;
-    --fs-version: 32px;
-  }
-  .wrap { padding: var(--sp-4) var(--sp-4) var(--sp-7); }
-  .topbar-inner { padding: 12px 18px 8px; }
-  .topbar-nav { padding: 0 18px 10px; }
-  .brand-name { font-size: 15px; }
-  .info { font-size: var(--fs-body); }
-  .info-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
-  .btn-lg { width: 100%; }
-  .save-bar { justify-content: stretch; bottom: var(--sp-3); }
-  .save-bar .btn { flex: 1 1 auto; }
-  /* 窄屏：状态主卡竖起来，按钮仍留在第一屏 */
-  .status-hero { grid-template-columns: minmax(0, 1fr); padding: var(--sp-5); gap: var(--sp-4); }
-  .status-hero-act { align-items: stretch; width: 100%; }
-  .status-hero-act .hint { text-align: left; max-width: none; }
-  /* 设置行：标签在上、控件在下（窄屏没有并排的宽度） */
+/* ============================================================
+   10. 关于页：一条横向版本卡 + 紧凑更新卡 + 两栏底部
+   ============================================================ */
+.about-hero {
+  display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap;
+  padding: var(--sp-5) var(--sp-6);
+}
+.about-mark {
+  width: 40px; height: 40px; flex: none; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--fill); overflow: hidden;
+}
+.about-mark img { width: 30px; height: 30px; object-fit: contain; display: block; }
+.about-mark svg { color: var(--accent); }
+.about-hero-main { min-width: 0; flex: 1 1 260px; }
+.about-name { font-size: var(--fs-note); color: var(--text-2); }
+.about-ver-row { display: flex; align-items: baseline; gap: var(--sp-2); flex-wrap: wrap; margin-top: 2px; }
+.about-ver {
+  font-size: var(--fs-version); font-weight: 600; letter-spacing: -0.02em; line-height: 1.15;
+  color: var(--text-strong); font-variant-numeric: tabular-nums;
+}
+.about-codename { font-size: var(--fs-note); color: var(--text-3); }
+.about-tagline { margin: 4px 0 0; font-size: var(--fs-note); color: var(--text-2); }
+.about-meta { margin: 6px 0 0; display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
+.about-hero-side {
+  display: flex; gap: var(--sp-6); flex: none;
+  padding-left: var(--sp-5); border-left: 1px solid var(--hairline);
+}
+.about-stat { padding: 0; background: transparent; border: 0; border-radius: 0; }
+.about-stat-label { font-size: var(--fs-note); color: var(--text-3); }
+.about-stat-value { margin-top: 2px; font-size: var(--fs-small); font-weight: 600; color: var(--text); word-break: break-word; }
+.about-stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: var(--sp-2) 0 var(--sp-4); padding: var(--sp-3) 0;
+  border: 1px solid var(--hairline); border-radius: var(--r-md);
+}
+.about-stats .about-stat { padding: 0 var(--sp-4); border-left: 1px solid var(--hairline); }
+.about-stats .about-stat:first-child { border-left: 0; }
+.about-callout {
+  display: flex; align-items: flex-start; gap: var(--sp-2);
+  padding: 10px 14px; border-radius: var(--r-md);
+  background: var(--accent-softer); border: 1px solid var(--accent-soft);
+  font-size: var(--fs-small); color: var(--text); line-height: 1.45;
+}
+.about-callout.is-ok { background: var(--ok-fill); border-color: rgba(30, 158, 99, 0.22); }
+.about-callout.is-warn { background: var(--warn-fill); border-color: rgba(183, 121, 31, 0.22); }
+.about-callout.is-err { background: var(--err-fill); border-color: rgba(214, 69, 69, 0.22); }
+.about-callout svg { flex: none; margin-top: 1px; }
+.about-log-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); margin-top: var(--sp-4); }
+.about-log-head .diag-hint { margin-left: auto; }
+.about-cols { display: grid; gap: var(--gap-card); grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); align-items: start; }
+
+/* 数据与文件位置：左标签 / 右内容的列表行 */
+.info { margin: 0; font-size: var(--fs-body); }
+.info-row {
+  display: grid; grid-template-columns: 92px minmax(0, 1fr);
+  gap: var(--sp-2) var(--sp-4); align-items: start;
+  padding: var(--pad-row); border-top: 1px solid var(--hairline);
+}
+.info-row:first-child { border-top: 0; padding-top: 0; }
+.info dt { color: var(--text-2); font-size: var(--fs-note); line-height: 1.7; }
+.info dd { margin: 0; word-break: break-all; color: var(--text); }
+code.path {
+  display: block;
+  background: var(--fill); border: 1px solid var(--hairline); border-radius: var(--r-xs);
+  padding: 4px 9px; font-size: 12.5px; color: var(--text-2);
+  line-height: 1.5;
+}
+code.path .seg { display: inline-block; max-width: 100%; overflow-wrap: anywhere; vertical-align: top; }
+
+/* ============================================================
+   11. Toast / 升级横幅
+   ============================================================ */
+.toasts {
+  position: fixed; top: 14px; right: 14px; z-index: 100;
+  display: flex; flex-direction: column; gap: 8px;
+  max-width: min(92vw, 360px); pointer-events: none;
+}
+.toast {
+  display: flex; gap: 8px; align-items: flex-start;
+  background: var(--material-strong); border: 1px solid var(--hairline);
+  border-radius: var(--r-md); box-shadow: var(--shadow-lift);
+  backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur);
+  padding: 10px 14px; font-size: 13px; color: var(--text);
+  animation: toastIn 0.16s var(--ease);
+}
+.toast.out { animation: toastOut 0.16s ease forwards; }
+.toast-icon { display: inline-flex; flex: none; margin-top: 1px; color: var(--accent); }
+.toast.success .toast-icon { color: var(--ok); }
+.toast.error .toast-icon { color: var(--err); }
+.toast.warn .toast-icon { color: var(--warn); }
+.toast-msg { word-break: break-word; }
+@keyframes toastIn { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@keyframes toastOut { to { opacity: 0; transform: translateX(12px); } }
+
+.update-banner {
+  display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px 16px; margin-bottom: var(--gap-card);
+  background: var(--material); border: 1px solid var(--hairline);
+  border-radius: var(--r-card); box-shadow: var(--shadow-1);
+}
+.update-banner[hidden] { display: none; }
+.update-banner-icon {
+  width: 28px; height: 28px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--fill); color: var(--text-2); border-radius: 8px;
+}
+.update-banner-body { flex: 1 1 auto; min-width: 0; }
+.update-banner-title { font-size: 13.5px; font-weight: 600; color: var(--text-strong); margin-bottom: 2px; }
+.update-banner-desc { font-size: var(--fs-note); color: var(--text-2); word-break: break-word; }
+.update-progress { margin-top: 8px; height: 4px; border-radius: var(--r-pill); background: var(--fill-2); overflow: hidden; }
+.update-progress[hidden] { display: none; }
+.update-progress-bar { height: 100%; background: var(--accent); border-radius: var(--r-pill); transition: width 0.2s ease; }
+.update-banner-action {
+  flex: none; height: 28px; padding: 0 12px; border-radius: var(--r-md);
+  border: 1px solid var(--hairline); background: var(--material-solid); color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+  transition: background-color var(--dur-1) ease;
+}
+.update-banner-action[hidden] { display: none; }
+.update-banner-action:hover { background: var(--fill); }
+.update-banner-dismiss {
+  flex: none; width: 26px; height: 26px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; background: transparent; color: var(--text-3);
+  cursor: pointer; border-radius: var(--r-xs);
+}
+.update-banner-dismiss:hover { background: var(--fill-2); color: var(--text); }
+.update-banner.warn { border-color: rgba(183, 121, 31, 0.28); }
+.update-banner.warn .update-banner-icon { background: var(--warn-fill); color: var(--warn); }
+.update-banner.warn .update-progress-bar { background: var(--warn); }
+.update-banner.error { border-color: rgba(214, 69, 69, 0.28); }
+.update-banner.error .update-banner-icon { background: var(--err-fill); color: var(--err); }
+.update-banner.success { border-color: rgba(30, 158, 99, 0.28); }
+.update-banner.success .update-banner-icon { background: var(--ok-fill); color: var(--ok); }
+.update-banner-link { font-size: 13px; font-weight: 500; }
+
+/* ============================================================
+   12. 动效：状态变化脉冲 + 数值闪烁 + 折叠淡入（不做卡片入场）
+   ============================================================ */
+@keyframes statePulse {
+  0% { box-shadow: 0 0 0 0 var(--accent-soft), var(--shadow-1); }
+  70% { box-shadow: 0 0 0 12px rgba(76, 91, 230, 0), var(--shadow-1); }
+  100% { box-shadow: 0 0 0 0 rgba(76, 91, 230, 0), var(--shadow-1); }
+}
+#card-online.flash { animation: statePulse 0.9s var(--ease); }
+@keyframes valueFlash { 0% { color: var(--accent); } 100% { color: inherit; } }
+.stat-value.flash, .status-word.flash { animation: valueFlash 0.5s ease; }
+@keyframes foldIn { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: none; } }
+details[open] > .fold-body, details.fold-card[open] > .fold-card-body { animation: foldIn var(--dur-2) var(--ease); }
+
+/* ============================================================
+   13. 响应式：<=900 设置行上下两行；<=720 单列；<=480 更紧凑
+   ============================================================ */
+@media (max-width: 900px) {
   .set-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-3) 0; }
   .set-ctl { justify-content: stretch; }
   .set-ctl > input[type=text], .set-ctl > input[type=number],
-  .set-ctl > input[type=password], .set-ctl > select { width: 100%; }
+  .set-ctl > input[type=password], .set-ctl > select, .set-ctl > .pwd-field { max-width: 100%; }
+  .set-ctl > input[type=number] { max-width: 200px; }
   .set-ctl .switch { justify-content: flex-start; }
-  .about-hero { grid-template-columns: auto minmax(0, 1fr); padding: var(--sp-5); gap: var(--sp-4); }
-  .about-hero-side { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .page-cols { grid-template-columns: minmax(0, 1fr); }
+  .status-hero { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+  .hero-account { padding-left: 0; border-left: 0; padding-top: var(--sp-3); border-top: 1px solid var(--hairline); }
+  .status-hero-act { align-items: stretch; }
+  .hero-next { align-items: flex-start; }
+  .hero-hint { text-align: left; max-width: none; }
+  .status-lower { grid-template-columns: minmax(0, 1fr); }
+  .account-card .btn { width: auto; }
+  .about-hero-side { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 720px) {
+  .wrap { padding: var(--sp-4) var(--sp-4) var(--sp-6); }
+  .topbar-inner { padding: 10px 16px 0; }
+  .topbar-nav { padding: 4px 16px 0; }
+  .brand-sub { display: none; }
+  .stat-grid { grid-template-columns: minmax(0, 1fr); }
+  .metric-grid { grid-template-columns: minmax(0, 1fr); }
+  .about-cols { grid-template-columns: minmax(0, 1fr); }
+  .about-stats { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+  .about-stats .about-stat { border-left: 0; }
+  .info-row { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+  .btn-lg { width: 100%; }
+  .log-toolbar > input[type=text] { flex: 1 1 100%; }
+  .save-bar { padding: var(--sp-3) var(--sp-3) var(--sp-3) var(--sp-4); }
 }
 @media (max-width: 480px) {
-  :root { --pad-card: var(--sp-3); --fs-hero: 27px; --fs-metric: 21px; --fs-version: 28px; }
-  body { font-size: 14.5px; }
-  .wrap { padding: var(--sp-3) var(--sp-3) var(--sp-6); }
-  .topbar-inner { padding: 10px 14px 8px; }
-  .topbar-nav { padding: 0 14px 10px; }
-  .card { padding: var(--sp-4); border-radius: var(--r-md); }
-  .stat-grid { grid-template-columns: minmax(0, 1fr); }
-  .log-meta { gap: var(--sp-2); font-size: 11.5px; }
-  .tab { padding: 7px 13px; font-size: var(--fs-small); }
-  .liveness { padding: 5px 11px; font-size: var(--fs-note); }
-  .segctl { flex-wrap: wrap; }
-  .save-bar { padding: var(--sp-3); flex-direction: column; align-items: stretch; }
-  .save-bar .muted { margin-right: 0; margin-bottom: var(--sp-1); text-align: center; }
-  .save-bar .btn { width: 100%; }
+  body { font-size: 13.5px; }
+  .wrap { padding: var(--sp-3) var(--sp-3) var(--sp-5); }
+  .card { padding: var(--sp-4); border-radius: var(--r-card); }
+  .fold-card { padding: 0; }
+  .tablist { gap: 18px; }
+  .save-bar { flex-direction: column; align-items: stretch; }
+  .save-actions { justify-content: flex-end; }
+  .log-meta { gap: var(--sp-2); font-size: 11px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
+.inline-check { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--text-2); }
+.inline-check input { accent-color: var(--accent); }
+input[type=checkbox] { accent-color: var(--accent); }
+
 </style>
 <script>
 /* 首屏主题：默认 BakaXL 风（baka）；用户手动选过就以用户为准
@@ -3423,11 +3308,11 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
         <span id="liveness-text">连接中…</span>
       </span>
       <button class="icon-btn" id="btn-theme" type="button" aria-label="切换主题" title="切换主题">
-        <svg class="theme-icon theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+        <svg class="theme-icon theme-icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
           <circle cx="12" cy="12" r="4"></circle>
           <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"></path>
         </svg>
-        <svg class="theme-icon theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="theme-icon theme-icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"></path>
         </svg>
       </button>
@@ -3435,25 +3320,20 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   </div>
   <div class="topbar-nav">
     <div class="tablist" role="tablist" aria-label="功能分区">
-      <button class="tab" id="tab-status" role="tab" type="button" aria-selected="true" aria-controls="panel-status" data-tab="status"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h3.6l2.4-6.2 3.6 12.4 2.4-6.2H21"/></svg><span>状态</span></button>
-      <button class="tab" id="tab-config" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="panel-config" data-tab="config"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h8M17.5 8H20M4 16h4M13.5 16H20"/><circle cx="15" cy="8" r="2.2"/><circle cx="11" cy="16" r="2.2"/></svg><span>配置</span></button>
-      <button class="tab" id="tab-log" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="panel-log" data-tab="log"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3.5h12v17H6z"/><path d="M9 8.5h6M9 12.5h6M9 16.5h4"/></svg><span>日志</span></button>
-      <button class="tab" id="tab-about" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="panel-about" data-tab="about"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.6"/><path d="M12 11.2v5.4M12 7.9v.1"/></svg><span>关于</span></button>
+      <button class="tab" id="tab-status" role="tab" type="button" aria-selected="true" aria-controls="panel-status" data-tab="status"><span>状态</span><span class="tab-dot" id="tab-dot-status" hidden></span></button>
+      <button class="tab" id="tab-config" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="panel-config" data-tab="config"><span>配置</span><span class="tab-dot" id="tab-dot-config" hidden></span></button>
+      <button class="tab" id="tab-log" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="panel-log" data-tab="log"><span>日志</span><span class="tab-dot" id="tab-dot-log" hidden></span></button>
+      <button class="tab" id="tab-about" role="tab" type="button" aria-selected="false" tabindex="-1" aria-controls="panel-about" data-tab="about"><span>关于</span><span class="tab-dot" id="tab-dot-about" hidden></span></button>
     </div>
   </div>
 </header>
 
-<!-- v2.1.2.0 四轮：顶部那条说明条已删（那是给开发者 / 维护者看的，不该占用户首屏一行） -->
 <main class="wrap" id="main">
-
-  <!-- v2.1.2.0：首屏不再放「品牌大标题」（与顶栏重复、白占位置），
-       第一眼就是「现在通不通」+「立即登录」—— 见下面的 .lead。 -->
 
   <!-- ============ 状态 ============ -->
   <section class="panel active" id="panel-status" role="tabpanel" aria-labelledby="tab-status" tabindex="-1">
-    <!-- v1.3 新增：自动升级横幅（默认 hidden，由 JS 按 state 控制显隐） -->
     <div id="update-banner" class="update-banner" hidden>
-      <div class="update-banner-icon" id="update-banner-icon" aria-hidden="true"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19.5V6.9M6.2 12.4 12 6.6l5.8 5.8"/></svg></div>
+      <div class="update-banner-icon" id="update-banner-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19.5V6.9M6.2 12.4 12 6.6l5.8 5.8"/></svg></div>
       <div class="update-banner-body">
         <div class="update-banner-title" id="update-banner-title">检查更新...</div>
         <div class="update-banner-desc" id="update-banner-desc"></div>
@@ -3462,374 +3342,277 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
         </div>
       </div>
       <button class="update-banner-action" id="update-banner-action" type="button" hidden></button>
-      <button class="update-banner-dismiss" id="update-banner-dismiss" type="button" aria-label="关闭横幅"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg></button>
+      <button class="update-banner-dismiss" id="update-banner-dismiss" type="button" aria-label="关闭横幅"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6.4 6.4 17.6 17.6M17.6 6.4 6.4 17.6"/></svg></button>
     </div>
 
-    <!-- v2.1.2.0 三轮：状态页改用与配置页同一套两栏布局（用户：「像配置的那么放」）——
-         左栏「现在通不通（大字状态）+ 日常统计 + 诊断详情」，右栏「账户与登录密码」。
-         以前三块竖着堆成一列，大屏上白掉半屏宽。 -->
-    <div class="page-cols">
-    <div class="page-col">
-
-    <!-- v2.1.2.0 二轮：状态与动作挤进同一张卡 —— 原来左边一张空卡、右边一张卡里飘着一个
-         巨大按钮，两处都空得慌；现在一左一右，中间没有浪费的空间。 -->
+    <!-- 横向 hero：左「状态词」/ 中「当前账号」/ 右「下次检查 + 立即登录」 -->
     <article class="card status-hero" id="card-online">
       <div class="status-hero-main">
-        <div class="status-kicker">当前状态</div>
         <div class="status-word" id="kpi-online">
           <span class="dot dot-unknown" id="kpi-online-dot" aria-hidden="true"></span>
           <span id="kpi-online-text">未知</span>
         </div>
         <p class="status-line" id="kpi-online-sub">登录结果：-</p>
-        <!-- v2.1.5.0：主数据（当前账号）从统计条搬进主卡 —— 首屏最该看见的值放大一档 -->
-        <div class="hero-account" id="card-account">
-          <span class="hero-account-label">当前账号</span>
-          <span class="stat-value mono tone-muted" id="kpi-account">-</span>
-          <span class="stat-sub" id="kpi-account-sub">来自配置文件</span>
-        </div>
+      </div>
+      <div class="hero-account" id="card-account">
+        <span class="hero-account-label">当前账号</span>
+        <span class="stat-value mono" id="kpi-account">-</span>
+        <span class="stat-sub" id="kpi-account-sub">来自配置文件</span>
+        <span class="hero-login-at">上次登录 <b class="mono" id="hero-last-login">-</b></span>
       </div>
       <div class="status-hero-act">
+        <div class="hero-next">
+          <span class="hero-next-label">下次检查</span>
+          <span class="hero-next-time mono" id="kpi-next">未计划</span>
+          <span class="hero-next-sub" id="kpi-next-sub">-</span>
+        </div>
         <button class="btn btn-lg" id="btn-login" type="button">
           <span class="btn-spinner" aria-hidden="true"></span>
           <span id="btn-login-label">立即登录</span>
         </button>
-        <p class="hint" id="login-hint">点一下立即触发完整的检查与登录</p>
+        <span class="hero-hint" id="login-hint">点一下立即触发完整的检查与登录</span>
       </div>
     </article>
 
-    <!-- v2.1.5.0：日常数据改成「每格一张独立小卡」（原来 5 格挤在一条长卡里）——
-         同样的信息量，数值字号提一档、留白加大，扫一眼就能读到数。 -->
     <div class="stat-grid">
       <div class="card stat-card" id="card-net">
         <div class="stat-label">网络可达性</div>
         <div class="stat-value" id="kpi-net"><span class="dot dot-unknown" id="kpi-net-dot" aria-hidden="true"></span><span id="kpi-net-text">未知</span></div>
         <div class="stat-sub" id="kpi-net-sub">等待首次检查</div>
       </div>
-
       <div class="card stat-card" id="card-lastlogin">
         <div class="stat-label">上次登录</div>
-        <div class="stat-value" id="kpi-lastlogin">从未</div>
+        <div class="stat-value mono" id="kpi-lastlogin">从未</div>
         <div class="stat-sub" id="kpi-lastlogin-sub">尚无登录记录</div>
       </div>
-
-      <div class="card stat-card" id="card-error">
-        <div class="stat-label">上次错误</div>
-        <div class="stat-value" id="kpi-error">无</div>
-        <div class="stat-sub" id="kpi-error-sub">最近一次检查未报错</div>
-      </div>
-
       <div class="card stat-card" id="card-next">
         <div class="stat-label">下次检查</div>
-        <div class="stat-value mono" id="kpi-next">未计划</div>
-        <div class="stat-sub" id="kpi-next-sub">-</div>
+        <div class="stat-value mono" id="kpi-next-tile">-</div>
+        <div class="stat-sub" id="kpi-next-tile-sub">-</div>
       </div>
     </div>
 
-    <!-- 诊断指标：与上面同款独立小卡（v2.1.2.0 三轮起不再折叠，直接显示） -->
-    <div class="stat-grid">
-      <div class="card stat-card" id="card-uptime">
-        <div class="stat-label">在线率（近 7 天）</div>
-        <div class="stat-value" id="kpi-uptime">-</div>
-        <div class="stat-sub" id="kpi-uptime-sub">等待统计</div>
-      </div>
-
-      <div class="card stat-card" id="card-relogin">
-        <div class="stat-label">掉线重登</div>
-        <div class="stat-value" id="kpi-relogin">-</div>
-        <div class="stat-sub" id="kpi-relogin-sub">近 7 天</div>
-      </div>
-
-      <div class="card stat-card" id="card-recover">
-        <div class="stat-label">平均恢复耗时</div>
-        <div class="stat-value" id="kpi-recover">-</div>
-        <div class="stat-sub" id="kpi-recover-sub">从开始检查到登录成功</div>
-      </div>
-
-      <div class="card stat-card" id="card-latency">
-        <div class="stat-label">当前延迟</div>
-        <div class="stat-value" id="kpi-latency">-</div>
-        <div class="stat-sub" id="kpi-latency-sub">到校园网关的 TCP 握手</div>
+    <!-- 错误只在 last_error 非空时出现（不再有「上次错误：无」的卡） -->
+    <div class="banner banner-error" id="error-banner" hidden>
+      <span class="banner-icon" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.4 2.6 20h18.8L12 3.4z"/><path d="M12 10.2v4.4M12 17.6v.1"/></svg></span>
+      <div class="banner-body">
+        <div class="banner-title">上次检查出错</div>
+        <div class="banner-text"><span id="kpi-error"></span><span id="kpi-error-sub"></span></div>
       </div>
     </div>
-    </div><!-- /page-col -->
 
-    <!-- 右栏：账户与登录密码。三轮从「立即登录」下面挪进右栏（字段竖排 —— 这里约 430px 宽，
-         排成一行四列会变成窄条）。 -->
-    <div class="page-col">
-      <div class="card section" id="card-password">
+    <div class="status-lower">
+      <div class="facts">
+        <div class="fact"><span class="fact-label">当前 Wi-Fi</span><span class="fact-value" id="status-ssid">读取中…</span></div>
+        <div class="fact"><span class="fact-label">网络位置守卫</span><span class="fact-value" id="status-guard">-</span></div>
+        <div class="fact"><span class="fact-label">服务运行时长</span><span class="fact-value mono" id="status-svc-uptime">-</span></div>
+        <details class="diag fold facts-diag">
+          <summary class="diag-summary">
+            <span>近 7 天运行统计</span>
+            <span class="diag-hint">在线率 · 掉线重登 · 恢复耗时 · 延迟</span>
+            <span class="diag-caret" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15.5 18 9.5"/></svg></span>
+          </summary>
+          <div class="fold-body">
+            <div class="metric-grid">
+              <div class="metric" id="card-uptime"><div class="metric-label">在线率（近 7 天）</div><div class="stat-value" id="kpi-uptime">-</div><div class="stat-sub" id="kpi-uptime-sub">等待统计</div></div>
+              <div class="metric" id="card-relogin"><div class="metric-label">掉线重登</div><div class="stat-value" id="kpi-relogin">-</div><div class="stat-sub" id="kpi-relogin-sub">近 7 天</div></div>
+              <div class="metric" id="card-recover"><div class="metric-label">平均恢复耗时</div><div class="stat-value" id="kpi-recover">-</div><div class="stat-sub" id="kpi-recover-sub">从开始检查到登录成功</div></div>
+              <div class="metric" id="card-latency"><div class="metric-label">当前延迟</div><div class="stat-value" id="kpi-latency">-</div><div class="stat-sub" id="kpi-latency-sub">到校园网关的 TCP 握手</div></div>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <!-- 状态页只留「账号与密码」摘要；改账号 / 密码请去配置页 -->
+      <aside class="card account-card" id="card-password">
+        <div class="account-card-head">
+          <h2 class="account-card-title">账号与密码</h2>
+          <span class="badge badge-muted" id="pwd-badge">状态未知</span>
+        </div>
+        <dl class="account-card-body">
+          <div class="account-row"><dt>账号</dt><dd id="cred-account">-</dd></div>
+          <div class="account-row"><dt>密码</dt><dd id="cred-pwd">状态未知</dd></div>
+        </dl>
+        <button class="btn btn-secondary" id="btn-goto-config" type="button">去配置修改</button>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============ 配置（单列主表单，最大 760） ============ -->
+  <section class="panel" id="panel-config" role="tabpanel" aria-labelledby="tab-config" tabindex="-1">
+    <div class="cfg-wrap">
+
+      <!-- (1) 账号与密码 -->
+      <div class="card section set-card" id="card-credentials">
         <div class="section-head">
-          <h2 class="section-title">账户与登录密码 <span class="badge badge-muted" id="pwd-badge">状态未知</span></h2>
+          <h2 class="section-title">账号与密码</h2>
+          <p class="section-desc">登录校园网用的账号；密码只存在本机密码文件里。</p>
         </div>
-        <div class="field">
-          <label for="cfg-account">账号</label>
-          <input type="text" id="cfg-account" class="cfg-lg" placeholder="学号 / 工号（纯数字）" autocomplete="off" spellcheck="false" inputmode="numeric">
-          <div class="hint">仅数字（学号 / 工号），不含运营商后缀；留空 = 不改已保存的账号</div>
-          <div class="err" id="err-account" role="alert"></div>
+        <div class="set-list">
+          <div class="set-row">
+            <div class="set-main">
+              <label class="set-label" for="cfg-account">账号</label>
+              <div class="set-hint" title="只填学号 / 工号本身；点「保存账号与密码」时留空 = 不改已保存的账号；页脚的「保存配置」要求这一项非空">学号 / 工号，纯数字；留空 = 不改（页脚保存需填）</div>
+              <div class="err" id="err-account" role="alert"></div>
+            </div>
+            <div class="set-ctl"><input type="text" id="cfg-account" placeholder="学号 / 工号（纯数字）" autocomplete="off" spellcheck="false" inputmode="numeric"></div>
+          </div>
+          <div class="set-row">
+            <div class="set-main">
+              <label class="set-label" for="cfg-suffix">运营商</label>
+              <div class="set-hint">宽带运营商不同，认证域名后缀也不同</div>
+            </div>
+            <div class="set-ctl">
+              <select id="cfg-suffix">
+                <option value="">校园用户（无后缀）</option>
+                <option value="@yd">中国移动 @yd</option>
+                <option value="@dx">中国电信 @dx</option>
+                <option value="@lt">中国联通 @lt</option>
+              </select>
+            </div>
+          </div>
+          <div class="set-row">
+            <div class="set-main">
+              <label class="set-label" for="pwd-new">账户登录密码</label>
+              <div class="set-hint">留空 = 不改密码</div>
+            </div>
+            <div class="set-ctl">
+              <div class="pwd-field">
+                <input type="password" id="pwd-new" autocomplete="new-password">
+                <button class="pwd-toggle" type="button" data-pwd="pwd-new" aria-label="显示密码" title="显示密码"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <div class="set-row">
+            <div class="set-main">
+              <label class="set-label" for="pwd-confirm">再次输入密码</label>
+              <div class="set-hint">两次一致才保存</div>
+              <div class="err" id="err-pwd" role="alert"></div>
+            </div>
+            <div class="set-ctl">
+              <div class="pwd-field">
+                <input type="password" id="pwd-confirm" autocomplete="new-password">
+                <button class="pwd-toggle" type="button" data-pwd="pwd-confirm" aria-label="显示密码" title="显示密码"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.6"/></svg></button>
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="field">
-          <label for="cfg-suffix">运营商</label>
-          <select id="cfg-suffix">
-            <option value="">校园用户（无后缀）</option>
-            <option value="@yd">中国移动 @yd</option>
-            <option value="@dx">中国电信 @dx</option>
-            <option value="@lt">中国联通 @lt</option>
-          </select>
-          <div class="hint">宽带运营商不同，认证域名后缀也不同</div>
-        </div>
-        <div class="field">
-          <label for="pwd-new">账户登录密码</label>
-          <input type="password" id="pwd-new" autocomplete="new-password">
-          <div class="hint">留空 = 不改密码（要改的话至少 1 个字符）</div>
-        </div>
-        <div class="field">
-          <label for="pwd-confirm">再次输入密码</label>
-          <input type="password" id="pwd-confirm" autocomplete="new-password">
-          <div class="hint">两次需一致才保存</div>
-          <div class="err" id="err-pwd" role="alert"></div>
-        </div>
-        <!-- v2.1.3.0：这张卡以前只存密码 —— 账号 / 运营商改了**没有任何按钮能保存**
-             （「保存账户登录密码」只 POST /api/password）。现在一次存三样。
-             保存范围说明放在按钮**下面**：说明是补充信息，按钮才是要点的东西，
-             压在按钮上面会把它顶到 720 折叠线以下，README 截图里就看不见了。 -->
-        <div class="field-foot">
+        <div class="field-foot" style="margin-top:var(--sp-4);">
           <span class="hint">保存后立即生效，无需重启服务。</span>
           <button class="btn btn-secondary" id="btn-save-pwd" type="button">保存账号与密码</button>
         </div>
         <div class="hint" id="cred-scope">保存范围：账号与运营商进本机配置；密码进当前生效的密码文件（当前方案有自己的密码就是它，否则公共 <span class="mono">password.txt</span>）——<b>密码永不写进配置文件</b>。</div>
       </div>
-    </div><!-- /page-col -->
-    </div><!-- /page-cols -->
-  </section>
 
-  <!-- ============ 配置 ============ -->
-  <section class="panel" id="panel-config" role="tabpanel" aria-labelledby="tab-config" tabindex="-1">
-    <!-- v2.1.2.0 二/三轮：配置页两栏（左：方案 + 网络端口；右：自动化 + 守卫），
-         纵向长度砍掉近一半，不用再「一路滚到底」。布局类 .page-cols / .page-col
-         与状态页共用（同一套左右分栏，两个页面观感一致）。 -->
-    <div class="page-cols">
-    <div class="page-col">
-
-    <!-- v2.0.9.0 / B5：配置方案（教室 / 宿舍 / 家里）
-         v2.1.5.0：字段改成「设置列表卡片」—— 一行一个设置项，标签在左、当前值 / 控件在右。 -->
-    <div class="card section set-card" id="card-profiles">
-      <div class="section-head">
-        <h2 class="section-title">配置方案 <span class="badge badge-muted" id="profile-badge">未使用</span></h2>
-        <p class="section-desc" style="margin:0;">一套方案 = 一组「位置相关设置」（认证网关 / 检查间隔 / 网络位置守卫白名单）。切换方案<b>只改这些</b>，账号、密码、升级设置一律不动。</p>
-      </div>
-      <div class="set-list">
-        <div class="set-row">
-          <div class="set-main">
-            <label class="set-label" for="profile-select">选择方案</label>
-            <div class="set-hint" id="profile-hint">还没有方案 —— 调好配置后点下面的「用当前配置保存」建一个（例如「教室」「宿舍」「家里」）。</div>
+      <!-- (2) 认证网关 -->
+      <div class="card section set-card" id="card-gateway">
+        <div class="section-head">
+          <h2 class="section-title">认证网关</h2>
+          <p class="section-desc">校园网认证服务器地址与端口，以及本管理页面监听的端口。</p>
+        </div>
+        <div class="set-list">
+          <div class="set-row">
+            <div class="set-main">
+              <label class="set-label" for="cfg-host">认证服务器地址</label>
+              <div class="set-hint">认证网关的 IP 或域名</div>
+              <div class="err" id="err-host" role="alert"></div>
+            </div>
+            <div class="set-ctl"><input type="text" id="cfg-host" placeholder="例如 172.16.80.3" autocomplete="off" spellcheck="false"></div>
           </div>
-          <div class="set-ctl"><select id="profile-select"></select></div>
+          <div class="set-row">
+            <div class="set-main">
+              <label class="set-label" for="cfg-port">认证端口</label>
+              <div class="set-hint">1-65535，通常为 80</div>
+              <div class="err" id="err-port" role="alert"></div>
+            </div>
+            <div class="set-ctl"><input type="number" id="cfg-port" min="1" max="65535" step="1" inputmode="numeric"></div>
+          </div>
+          <div class="set-row">
+            <div class="set-main">
+              <label class="set-label" for="cfg-ui-port">管理页面监听端口</label>
+              <div class="set-hint">1024-65535，仅监听 127.0.0.1，默认 8848；改后需重启服务</div>
+              <div class="err" id="err-ui-port" role="alert"></div>
+            </div>
+            <div class="set-ctl"><input type="number" id="cfg-ui-port" min="1024" max="65535" step="1" inputmode="numeric"></div>
+          </div>
         </div>
       </div>
-      <!-- v2.1.2.0：主流程是「选方案 → 应用 / 删除」，新建表单不该夹在中间；
-           折起来默认收起，要用再展开（跟外观无关，纯属别把主流程切碎）。 -->
-      <details class="diag fold">
-        <summary class="diag-summary">
-          <span>新建 / 覆盖方案</span>
-          <span class="diag-hint">方案名 + 自动匹配的 Wi-Fi 名</span>
-          <span class="diag-caret" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15.5 18 9.5"/></svg></span>
+
+      <!-- (3) 自动化 -->
+      <div class="card section set-card" id="card-auto">
+        <div class="section-head">
+          <h2 class="section-title">自动化</h2>
+          <p class="section-desc">后台按间隔自动检查网络，掉线即重新登录。</p>
+        </div>
+        <div class="set-list">
+          <div class="set-row">
+            <div class="set-main">
+              <span class="set-label">启用周期自检</span>
+              <div class="set-hint">关闭后仅在启动时与手动点击时检查</div>
+            </div>
+            <div class="set-ctl">
+              <label class="switch" for="cfg-auto-enabled">
+                <input type="checkbox" id="cfg-auto-enabled">
+                <span class="track" aria-hidden="true"></span>
+                <span class="switch-label">启用周期自检</span>
+              </label>
+            </div>
+          </div>
+          <div class="set-row">
+            <div class="set-main">
+              <label class="set-label" for="cfg-auto-interval">检查间隔</label>
+              <div class="set-hint">连续失败会自动退避（5 → 60 分钟）</div>
+            </div>
+            <div class="set-ctl">
+              <select id="cfg-auto-interval">
+                <option value="5">5 分钟</option>
+                <option value="15">15 分钟</option>
+                <option value="30">30 分钟</option>
+                <option value="60">60 分钟</option>
+                <option value="120">120 分钟</option>
+              </select>
+            </div>
+          </div>
+          <div class="set-row">
+            <div class="set-main">
+              <label class="set-label" for="cfg-network-timeout">网络等待超时（秒）</label>
+              <div class="set-hint">每次检查等待校园网可达的最长时间，10-300 秒</div>
+              <div class="err" id="err-timeout" role="alert"></div>
+            </div>
+            <div class="set-ctl"><input type="number" id="cfg-network-timeout" min="10" max="300" step="1" inputmode="numeric"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- (4) 网络位置守卫（进阶，默认折叠） -->
+      <details class="card section set-card fold-card" id="card-guard">
+        <summary class="fold-card-head">
+          <span class="fold-card-title">网络位置守卫</span>
+          <span class="fold-card-hint">进阶 · 只在校园网内登录</span>
+          <span class="diag-caret" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15.5 18 9.5"/></svg></span>
         </summary>
-        <div class="fold-body">
-          <div class="set-list">
-            <div class="set-row set-row-block">
-              <div class="set-main">
-                <label class="set-label" for="profile-new-name">新建 / 覆盖方案</label>
-                <div class="set-hint">填了「自动匹配的 Wi-Fi 名」= <b>自动方案</b>：打开下面的自动切换后，一连上这个 Wi-Fi 就自动切过去。</div>
-              </div>
-              <div class="set-ctl set-ctl-inline">
-                <input type="text" id="profile-new-name" style="flex:1 1 150px;" placeholder="方案名（例如 家里）" autocomplete="off" spellcheck="false" maxlength="24">
-                <input type="text" id="profile-match-ssids" style="flex:2 1 210px;" placeholder="自动匹配的 Wi-Fi 名（可选，逗号分隔）" autocomplete="off" spellcheck="false">
-                <!-- v2.1.1.0：当前 Wi-Fi 名一键填进「自动匹配」（不用手打，少一个字母就白配） -->
-                <div class="ssid-chips" style="margin:0;">
-                  <button type="button" id="profile-use-current-ssid">用当前 Wi-Fi</button>
-                </div>
-                <button class="btn" id="btn-profile-save" type="button">用当前配置保存</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </details>
-      <div class="btn-row">
-        <button class="btn" id="btn-profile-apply" type="button">应用选中方案</button>
-        <button class="btn btn-danger" id="btn-profile-delete" type="button">删除选中方案</button>
-        <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2);">
-          <input type="checkbox" id="profile-auto-switch"> 按 Wi-Fi 名自动切换
-        </label>
-      </div>
-      <div class="err" id="err-profile" role="alert"></div>
-      <!-- v2.1.3.0：**方案自己的账号 / 密码**（多网络多账号的落地点）。 -->
-      <details class="diag fold">
-        <summary class="diag-summary">
-          <span>选中方案的账号与密码</span>
-          <span class="diag-hint" id="profile-cred-hint">选中方案后可在这里给它单独设账号 / 密码</span>
-          <span class="diag-caret" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15.5 18 9.5"/></svg></span>
-        </summary>
-        <div class="fold-body">
-          <div class="set-list">
-            <div class="set-row">
-              <div class="set-main">
-                <label class="set-label" for="profile-account">账号</label>
-                <div class="set-hint">只填数字；留空 = 这个方案不带账号（沿用顶层的）</div>
-                <div class="err" id="err-profile-account" role="alert"></div>
-              </div>
-              <div class="set-ctl"><input type="text" id="profile-account" placeholder="学号 / 工号（纯数字）" autocomplete="off" spellcheck="false" inputmode="numeric"></div>
-            </div>
-            <div class="set-row">
-              <div class="set-main">
-                <label class="set-label" for="profile-suffix">运营商</label>
-                <div class="set-hint">宽带运营商不同，认证域名后缀也不同</div>
-              </div>
-              <div class="set-ctl">
-                <select id="profile-suffix">
-                  <option value="">校园用户（无后缀）</option>
-                  <option value="@yd">中国移动 @yd</option>
-                  <option value="@dx">中国电信 @dx</option>
-                  <option value="@lt">中国联通 @lt</option>
-                </select>
-              </div>
-            </div>
-            <div class="set-row">
-              <div class="set-main">
-                <label class="set-label" for="profile-pwd">该方案的专属密码</label>
-                <div class="set-hint">留空 = 不改；填了就写进 <span class="mono">password.&lt;方案名&gt;.txt</span></div>
-              </div>
-              <div class="set-ctl"><input type="password" id="profile-pwd" autocomplete="new-password"></div>
-            </div>
-            <div class="set-row">
-              <div class="set-main">
-                <label class="set-label" for="profile-pwd-confirm">再次输入密码</label>
-                <div class="set-hint">两次需一致才保存</div>
-                <div class="err" id="err-profile-pwd" role="alert"></div>
-              </div>
-              <div class="set-ctl"><input type="password" id="profile-pwd-confirm" autocomplete="new-password"></div>
-            </div>
-          </div>
-          <div class="field-foot" style="margin-top:var(--sp-4);">
-            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text-2);">
-              <input type="checkbox" id="profile-pwd-clear"> 删除该方案的专属密码（改用公共密码）
-            </label>
-            <button class="btn btn-secondary" id="btn-profile-cred-save" type="button">保存到选中方案</button>
-          </div>
-        </div>
-      </details>
-    </div>
-
-    <!-- v2.1.2.0：「账户与登录密码」已搬到「状态」页（主页）—— 日常改得最多的东西
-         不该排在配置页第二块、还要先滚过「配置方案」。 -->
-
-    <div class="card section set-card">
-      <div class="section-head">
-        <h2 class="section-title">网络与服务端口</h2>
-        <p class="section-desc" style="margin:0;">校园网认证网关，以及本管理页面监听的端口（改端口后需重启服务生效）。</p>
-      </div>
-      <div class="set-list">
-        <div class="set-row">
-          <div class="set-main">
-            <label class="set-label" for="cfg-host">认证服务器地址</label>
-            <div class="set-hint">认证网关的 IP 或域名</div>
-            <div class="err" id="err-host" role="alert"></div>
-          </div>
-          <div class="set-ctl"><input type="text" id="cfg-host" placeholder="例如 172.16.80.3" autocomplete="off" spellcheck="false"></div>
-        </div>
-        <div class="set-row">
-          <div class="set-main">
-            <label class="set-label" for="cfg-port">认证端口</label>
-            <div class="set-hint">取值 1-65535，通常为 80</div>
-            <div class="err" id="err-port" role="alert"></div>
-          </div>
-          <div class="set-ctl"><input type="number" id="cfg-port" min="1" max="65535" step="1" inputmode="numeric"></div>
-        </div>
-        <div class="set-row">
-          <div class="set-main">
-            <label class="set-label" for="cfg-ui-port">管理页面监听端口</label>
-            <div class="set-hint">1024-65535，仅监听 127.0.0.1，默认 8848</div>
-            <div class="err" id="err-ui-port" role="alert"></div>
-          </div>
-          <div class="set-ctl"><input type="number" id="cfg-ui-port" min="1024" max="65535" step="1" inputmode="numeric"></div>
-        </div>
-      </div>
-    </div>
-
-    </div><!-- /page-col -->
-    <div class="page-col">
-
-    <div class="card section set-card">
-      <div class="section-head">
-        <h2 class="section-title">自动化</h2>
-        <p class="section-desc" style="margin:0;">后台线程按间隔自动检查网络，掉线即重新登录。</p>
-      </div>
-      <div class="set-list">
-        <div class="set-row">
-          <div class="set-main">
-            <span class="set-label">启用周期自检</span>
-            <div class="set-hint">关闭后仅在启动时与手动点击时检查</div>
-          </div>
-          <div class="set-ctl">
-            <label class="switch" for="cfg-auto-enabled">
-              <input type="checkbox" id="cfg-auto-enabled">
-              <span class="track" aria-hidden="true"></span>
-              <span class="switch-label">启用周期自检</span>
-            </label>
-          </div>
-        </div>
-        <div class="set-row">
-          <div class="set-main">
-            <label class="set-label" for="cfg-auto-interval">检查间隔</label>
-            <div class="set-hint">连续失败时服务会自动退避（5 → 60 分钟）</div>
-          </div>
-          <div class="set-ctl">
-            <select id="cfg-auto-interval">
-              <option value="5">5 分钟</option>
-              <option value="15">15 分钟</option>
-              <option value="30">30 分钟</option>
-              <option value="60">60 分钟</option>
-              <option value="120">120 分钟</option>
-            </select>
-          </div>
-        </div>
-        <div class="set-row">
-          <div class="set-main">
-            <label class="set-label" for="cfg-network-timeout">网络等待超时（秒）</label>
-            <div class="set-hint">每次检查等待校园网可达的最长时间，10-300 秒</div>
-            <div class="err" id="err-timeout" role="alert"></div>
-          </div>
-          <div class="set-ctl"><input type="number" id="cfg-network-timeout" min="10" max="300" step="1" inputmode="numeric"></div>
-        </div>
-      </div>
-      <!-- v2.0.5.0：网络位置守卫（v2.1.2.0 起折起来：它是进阶设置，展开会顶掉半屏） -->
-      <details class="diag fold">
-        <summary class="diag-summary">
-          <span>网络位置守卫（进阶）</span>
-          <span class="diag-hint" id="guard-summary-hint">只在校园网内登录 · Wi-Fi 名 / 网段白名单</span>
-          <span class="diag-caret" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15.5 18 9.5"/></svg></span>
-        </summary>
-        <div class="fold-body">
+        <div class="fold-card-body">
           <div class="set-list">
             <div class="set-row">
               <div class="set-main">
-                <span class="set-label">只在校园网内登录（网络位置守卫）</span>
-                <div class="set-hint">开启后，只有 Wi-Fi 名或本机网段命中下面任一白名单时才执行登录检查；带回家 / 连热点时不再白跑</div>
+                <span class="set-label">只在校园网内登录</span>
+                <div class="set-hint" id="guard-summary-hint">Wi-Fi 名或本机网段命中任一白名单时才执行登录检查</div>
               </div>
               <div class="set-ctl">
                 <label class="switch" for="cfg-guard-enabled">
                   <input type="checkbox" id="cfg-guard-enabled">
                   <span class="track" aria-hidden="true"></span>
-                  <span class="switch-label">只在校园网内登录（网络位置守卫）</span>
+                  <span class="switch-label">只在校园网内登录</span>
                 </label>
               </div>
             </div>
             <div class="set-row set-row-block">
               <div class="set-main">
                 <label class="set-label" for="cfg-guard-ssids">允许的 Wi-Fi 名称（SSID）</label>
-                <div class="set-hint">逗号分隔（中英文逗号都认）；留空 = 不按 Wi-Fi 判断</div>
+                <div class="set-hint">逗号分隔（中英文都认）；留空 = 不按 Wi-Fi 判断</div>
               </div>
               <div class="set-ctl">
                 <input type="text" id="cfg-guard-ssids" placeholder="例如 Campus-WiFi,Dorm-WiFi" autocomplete="off">
-                <!-- v2.1.1.0：当前 Wi-Fi 直接显示 + 候选名字点一下就填（省得手打、差一个字母就白配） -->
                 <div class="ssid-bar">
                   <span>当前 Wi-Fi：<b id="ssid-now">读取中…</b></span>
                   <button type="button" id="ssid-refresh">重新读取</button>
@@ -3850,29 +3633,136 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
           </div>
         </div>
       </details>
-    </div>
 
-    </div><!-- /page-col -->
-    </div><!-- /page-cols -->
+      <!-- (5) 配置方案（进阶，默认折叠） -->
+      <details class="card section set-card fold-card" id="card-profiles">
+        <summary class="fold-card-head">
+          <span class="fold-card-title">配置方案</span>
+          <span class="fold-card-hint">进阶 · 按 Wi-Fi 名切换位置相关设置</span>
+          <span class="badge badge-muted" id="profile-badge">未使用</span>
+          <span class="diag-caret" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15.5 18 9.5"/></svg></span>
+        </summary>
+        <div class="fold-card-body">
+          <div class="hint" id="profile-hint" style="margin-top:0;">还没有方案 —— 调好配置后点下面的「用当前配置保存」建一个（例如「教室」「宿舍」「家里」）。</div>
+          <div class="set-list" style="margin-top:var(--sp-3);">
+            <div class="set-row">
+              <div class="set-main">
+                <label class="set-label" for="profile-select">选择方案</label>
+                <div class="set-hint">切换方案只改「位置相关设置」，账号、密码、升级设置一律不动</div>
+              </div>
+              <div class="set-ctl"><select id="profile-select"></select></div>
+            </div>
+          </div>
+          <div class="btn-row" style="margin-top:var(--sp-3);">
+            <button class="btn btn-secondary" id="btn-profile-apply" type="button" disabled>应用选中方案</button>
+            <button class="btn btn-danger" id="btn-profile-delete" type="button" disabled>删除选中方案</button>
+            <label class="inline-check"><input type="checkbox" id="profile-auto-switch"> 按 Wi-Fi 名自动切换</label>
+          </div>
+          <div class="err" id="err-profile" role="alert"></div>
+          <details class="diag fold">
+            <summary class="diag-summary">
+              <span>新建 / 覆盖方案</span>
+              <span class="diag-hint">方案名 + 自动匹配的 Wi-Fi 名</span>
+              <span class="diag-caret" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15.5 18 9.5"/></svg></span>
+            </summary>
+            <div class="fold-body">
+              <div class="set-list">
+                <div class="set-row set-row-block">
+                  <div class="set-main">
+                    <label class="set-label" for="profile-new-name">方案名</label>
+                    <div class="set-hint">填了「自动匹配的 Wi-Fi 名」= 自动方案：打开自动切换后，一连上这个 Wi-Fi 就切过去</div>
+                  </div>
+                  <div class="set-ctl set-ctl-inline">
+                    <input type="text" id="profile-new-name" style="flex:1 1 150px;" placeholder="方案名（例如 家里）" autocomplete="off" spellcheck="false" maxlength="24">
+                    <input type="text" id="profile-match-ssids" style="flex:2 1 210px;" placeholder="自动匹配的 Wi-Fi 名（可选，逗号分隔）" autocomplete="off" spellcheck="false">
+                    <div class="ssid-chips" style="margin:0;">
+                      <button type="button" id="profile-use-current-ssid">用当前 Wi-Fi</button>
+                    </div>
+                    <button class="btn btn-secondary btn-sm" id="btn-profile-save" type="button">用当前配置保存</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
+          <details class="diag fold">
+            <summary class="diag-summary">
+              <span>选中方案的账号与密码</span>
+              <span class="diag-hint" id="profile-cred-hint">选中方案后可在这里给它单独设账号 / 密码</span>
+              <span class="diag-caret" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15.5 18 9.5"/></svg></span>
+            </summary>
+            <div class="fold-body">
+              <div class="set-list">
+                <div class="set-row">
+                  <div class="set-main">
+                    <label class="set-label" for="profile-account">账号</label>
+                    <div class="set-hint">只填数字；留空 = 这个方案不带账号（沿用顶层的）</div>
+                    <div class="err" id="err-profile-account" role="alert"></div>
+                  </div>
+                  <div class="set-ctl"><input type="text" id="profile-account" placeholder="学号 / 工号（纯数字）" autocomplete="off" spellcheck="false" inputmode="numeric"></div>
+                </div>
+                <div class="set-row">
+                  <div class="set-main">
+                    <label class="set-label" for="profile-suffix">运营商</label>
+                    <div class="set-hint">宽带运营商不同，认证域名后缀也不同</div>
+                  </div>
+                  <div class="set-ctl">
+                    <select id="profile-suffix">
+                      <option value="">校园用户（无后缀）</option>
+                      <option value="@yd">中国移动 @yd</option>
+                      <option value="@dx">中国电信 @dx</option>
+                      <option value="@lt">中国联通 @lt</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="set-row">
+                  <div class="set-main">
+                    <label class="set-label" for="profile-pwd">该方案的专属密码</label>
+                    <div class="set-hint">留空 = 不改；填了就写进 <span class="mono">password.&lt;方案名&gt;.txt</span></div>
+                  </div>
+                  <div class="set-ctl"><input type="password" id="profile-pwd" autocomplete="new-password"></div>
+                </div>
+                <div class="set-row">
+                  <div class="set-main">
+                    <label class="set-label" for="profile-pwd-confirm">再次输入密码</label>
+                    <div class="set-hint">两次一致才保存</div>
+                    <div class="err" id="err-profile-pwd" role="alert"></div>
+                  </div>
+                  <div class="set-ctl"><input type="password" id="profile-pwd-confirm" autocomplete="new-password"></div>
+                </div>
+              </div>
+              <div class="field-foot" style="margin-top:var(--sp-4);">
+                <label class="inline-check"><input type="checkbox" id="profile-pwd-clear"> 删除该方案的专属密码（改用公共密码）</label>
+                <button class="btn btn-secondary" id="btn-profile-cred-save" type="button">保存到选中方案</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </details>
 
-    <!-- 导出 / 导入与保存条放在两栏之外，横跨整宽 -->
-    <div class="config-io-row">
-      <button class="btn btn-secondary" id="btn-config-export" type="button">导出配置</button>
-      <button class="btn btn-secondary" id="btn-config-import" type="button">导入配置</button>
-      <input type="file" id="config-import-file" accept=".zip" style="display:none">
-    </div>
+      <!-- (6) 导入 / 导出（页面底部次要按钮行） -->
+      <div class="config-io-row">
+        <button class="btn btn-secondary" id="btn-config-export" type="button">导出配置</button>
+        <button class="btn btn-secondary" id="btn-config-import" type="button">导入配置</button>
+        <input type="file" id="config-import-file" accept=".zip" style="display:none">
+        <span class="config-io-hint">备份 / 迁移用；导入后需重启服务生效</span>
+      </div>
 
-    <div class="save-bar">
-      <span class="muted" id="config-state">配置在打开本页时读取</span>
-      <button class="btn btn-lg" id="btn-save-config" type="button">保存配置</button>
+      <!-- 页脚操作栏：页面最后一个块（不吸底、不遮任何输入框） -->
+      <footer class="save-bar" id="save-bar">
+        <div class="save-status">
+          <span class="save-dirty" id="config-dirty-dot" aria-hidden="true" hidden></span>
+          <span id="config-state">配置在打开本页时读取</span>
+        </div>
+        <div class="save-actions">
+          <button class="btn btn-secondary" id="btn-config-reset" type="button" disabled>撤销修改</button>
+          <button class="btn btn-lg" id="btn-save-config" type="button"><span class="btn-spinner" aria-hidden="true"></span><span>保存配置</span></button>
+        </div>
+      </footer>
     </div>
   </section>
 
   <!-- ============ 日志 ============ -->
   <section class="panel" id="panel-log" role="tabpanel" aria-labelledby="tab-log" tabindex="-1">
-    <!-- v2.1.2.0 二轮：日志区改成「一个终端窗口」——
-         顶栏放窗口标题与「行数 / 偏移 / 大小 / 更新时间」的实时状态（原来这行状态压在
-         终端下面，等于把窗口的标题栏装到了脚上），中间是过滤与等级，下面是终端本体。 -->
     <div class="card log-window">
       <div class="log-window-bar">
         <span class="log-dots" aria-hidden="true"><i></i><i></i><i></i></span>
@@ -3886,8 +3776,6 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       </div>
       <div class="log-toolbar">
         <input type="text" class="grow" id="log-filter" placeholder="过滤关键字（留空显示全部）" aria-label="日志关键字过滤" autocomplete="off" spellcheck="false">
-        <!-- v2.1.5.0：等级过滤改成胶囊分段控件（底槽 + 选中项主色药丸）；
-             选中项仍由 JS 切 .chip-active，行为与接口零改动。 -->
         <div class="segctl" id="log-level-filter" role="group" aria-label="日志等级筛选">
           <button class="chip chip-level chip-active" data-level="" type="button" aria-pressed="true">全部</button>
           <button class="chip chip-level" data-level="info" type="button" aria-pressed="false">INFO</button>
@@ -3905,19 +3793,17 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       <div class="log-box is-empty" id="log-box" role="log" aria-live="off" tabindex="0">暂无日志</div>
     </div>
 
-    <!-- v2.1.2.0：从「关于」页搬来 —— 日志占用与诊断包本来就是日志 / 排障的事，
-         挤在「关于」里既臃肿又难找。二轮把它改成两栏（原来一长段说明把整行撑满）。 -->
     <div class="card section">
       <div class="section-head">
         <h2 class="section-title">日志占用与诊断包</h2>
-        <p class="section-desc" style="margin:0;">业务日志超过 5 MB、升级日志超过 2 MB 会自动轮转（各留几份），不必手动清理。</p>
+        <p class="section-desc">业务日志超过 5 MB、升级日志超过 2 MB 会自动轮转（各留几份），不必手动清理。</p>
       </div>
       <div class="log-diag-cols">
         <div>
           <div class="stat-label">当前日志文件</div>
           <div id="log-list" class="hint" style="margin:6px 0 0;">正在读取日志占用...</div>
           <div class="btn-row" style="margin-top:12px;">
-            <button class="btn btn-secondary" id="btn-logs-refresh" type="button">刷新占用</button>
+            <button class="btn btn-secondary btn-sm" id="btn-logs-refresh" type="button">刷新占用</button>
           </div>
         </div>
         <div>
@@ -3927,7 +3813,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
             账号与 MAC 已打码、<strong>不含密码</strong>；校园网内网 IP 与 Wi-Fi 名保留（排障需要）。
           </p>
           <div class="btn-row" style="margin-top:12px;">
-            <a class="btn btn-secondary" href="/api/diagnostics">下载诊断包（已脱敏）</a>
+            <a class="btn btn-secondary btn-sm" href="/api/diagnostics">下载诊断包（已脱敏）</a>
           </div>
         </div>
       </div>
@@ -3936,18 +3822,17 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
 
   <!-- ============ 关于 ============ -->
   <section class="panel" id="panel-about" role="tabpanel" aria-labelledby="tab-about" tabindex="-1">
-    <!-- v2.1.2.0：真正的「关于」—— 这是什么 / 哪个版本 / 怎么装的（安装方式后端自动识别） -->
-    <!-- v2.1.5.0：关于页顶部改成「版本大卡」—— 版本号是这一页唯一的主角 -->
-    <div class="card section about-hero">
+    <!-- 版本区：一条横向卡（logo 40 + 名称 / 版本 / 代号 + 右侧启动于 / 已运行） -->
+    <div class="card about-hero">
       <span class="about-mark" aria-hidden="true"><img id="about-logo" src="/branding/web-logo-64.png" alt=""></span>
       <div class="about-hero-main">
         <div class="about-name">星尘闪连</div>
-        <span class="about-ver" id="about-version">-</span>
-        <span class="about-codename" id="about-codename"></span>
+        <div class="about-ver-row">
+          <span class="about-ver" id="about-version">-</span>
+          <span class="about-codename" id="about-codename"></span>
+        </div>
         <p class="about-tagline">Dr.COM 校园网自动登录 · 全程本机运行，密码不出这台电脑</p>
-        <p class="about-meta">
-          <span class="badge badge-muted" id="about-mode-badge" title="">识别安装方式…</span>
-        </p>
+        <p class="about-meta"><span class="badge badge-muted" id="about-mode-badge" title="">识别安装方式…</span></p>
       </div>
       <div class="about-hero-side">
         <div class="about-stat"><div class="about-stat-label">启动于</div><div class="about-stat-value" id="about-started">-</div></div>
@@ -3955,18 +3840,16 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       </div>
     </div>
 
-    <!-- v2.1.2.0：更新 —— 「我点了检查更新，结果呢？」的答案就放这儿，
-         不用再去日志里翻（以前每个用户都得自己触发一次、再去翻 upgrade.log）。
-         v2.1.5.0：升级设置改成设置列表卡片（左标签 / 右当前值），仍折在进阶项里。 -->
-    <div class="card section set-card">
+    <!-- 更新：三列紧凑数据 + 结论 banner + 按钮行 + 进阶折叠 -->
+    <div class="card section set-card" id="card-update">
       <div class="section-head">
         <h2 class="section-title">更新</h2>
-        <p class="section-desc" style="margin:0;">「我点了检查更新，结果呢？」—— 结论、触发按钮、升级流水与升级设置都在这儿；配置页只留「周期自检」和「网络位置守卫」。</p>
+        <p class="section-desc">检查 GitHub 最新版并一键升级；升级期间服务会短暂中断。</p>
       </div>
       <div class="about-stats">
         <div class="about-stat"><div class="about-stat-label">当前版本</div><div class="about-stat-value mono" id="about-upd-local">-</div></div>
-        <div class="about-stat"><div class="about-stat-label">最近一次检查</div><div class="about-stat-value" id="about-upd-checked">尚未检查</div></div>
         <div class="about-stat"><div class="about-stat-label">远端最新</div><div class="about-stat-value mono" id="about-upd-latest">-</div></div>
+        <div class="about-stat"><div class="about-stat-label">最近一次检查</div><div class="about-stat-value" id="about-upd-checked">尚未检查</div></div>
       </div>
       <div class="about-callout" id="about-upd-callout">
         <span id="about-upd-icon" aria-hidden="true"></span>
@@ -3977,29 +3860,26 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
         <button class="btn btn-secondary" id="btn-update-install-now" type="button">立即升级</button>
         <button class="btn btn-secondary" id="btn-about-history" type="button">查看升级历史</button>
       </div>
-      <p class="hint" style="margin-top:var(--sp-3);">「立即检查更新」拉 GitHub 最新版；发现新版再点「立即升级」（升级前自动停服务，约 30-60 秒后页面自动刷新）。</p>
+      <p class="hint" style="margin-top:var(--sp-3);">升级前会自动停服务，约 30-60 秒后页面自动恢复。</p>
 
-      <!-- v2.1.2.0 三轮：升级设置从「配置 → 自动化」搬来 —— 结论、按钮、流水、设置本来就该
-           在一块；「什么时候自动检查」「磁盘留多少」跟「刚才检查成没成」是同一个话题。
-           v2.1.5.0：内部改成设置列表卡片（一行一个设置项）。 -->
       <details class="diag fold">
         <summary class="diag-summary">
           <span>升级设置（进阶）</span>
-          <span class="diag-hint">自动检查新版 · 检查间隔 · 磁盘余量 · 版本回滚</span>
-          <span class="diag-caret" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15.5 18 9.5"/></svg></span>
+          <span class="diag-hint">自动检查新版 · 检查间隔 · 磁盘余量</span>
+          <span class="diag-caret" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15.5 18 9.5"/></svg></span>
         </summary>
         <div class="fold-body">
           <div class="set-list">
             <div class="set-row">
               <div class="set-main">
                 <span class="set-label">启用自动升级（GitHub 检测）</span>
-                <div class="set-hint">关闭后仅在启动时与手动点击时检查 GitHub 新版</div>
+                <div class="set-hint">关闭后仅在启动时与手动点击时检查</div>
               </div>
               <div class="set-ctl">
                 <label class="switch" for="cfg-auto-update-enabled">
                   <input type="checkbox" id="cfg-auto-update-enabled">
                   <span class="track" aria-hidden="true"></span>
-                  <span class="switch-label">启用自动升级（GitHub 检测）</span>
+                  <span class="switch-label">启用自动升级</span>
                 </label>
               </div>
             </div>
@@ -4023,10 +3903,26 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
               </div>
               <div class="set-ctl"><input type="number" id="cfg-update-disk" min="50" max="10240" step="1" inputmode="numeric"></div>
             </div>
-            <div class="set-row set-row-block">
+          </div>
+          <div class="field-foot" style="margin-top:var(--sp-4);">
+            <span class="hint">升级把服务弄挂时的退路在下面「回滚历史」里。</span>
+            <button class="btn btn-secondary" id="btn-save-update-settings" type="button">保存升级设置</button>
+          </div>
+        </div>
+      </details>
+
+      <details class="diag fold">
+        <summary class="diag-summary">
+          <span>回滚历史（进阶）</span>
+          <span class="diag-hint" id="rollback-hint">正在读取备份列表...</span>
+          <span class="diag-caret" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15.5 18 9.5"/></svg></span>
+        </summary>
+        <div class="fold-body">
+          <div class="set-list">
+            <div class="set-row">
               <div class="set-main">
-                <label class="set-label" for="rollback-version">版本回滚</label>
-                <div class="set-hint" id="rollback-hint">正在读取备份列表...</div>
+                <label class="set-label" for="rollback-version">回滚到版本</label>
+                <div class="set-hint">只还原代码文件，配置与密码一律不动</div>
               </div>
               <div class="set-ctl set-ctl-inline">
                 <select id="rollback-version" style="flex:1 1 160px;"></select>
@@ -4035,18 +3931,23 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
               </div>
             </div>
           </div>
-          <div class="field-foot" style="margin-top:var(--sp-4);">
-            <span class="hint">升级把服务弄挂时的退路：回滚只还原代码文件，配置与密码一律不动。</span>
-            <button class="btn btn-secondary" id="btn-save-update-settings" type="button">保存升级设置</button>
-          </div>
         </div>
       </details>
 
-      <div class="about-log-head">
-        <span class="diag-hint" style="margin-left:0;">升级流水 · logs/upgrade.log 尾部</span>
-        <button class="btn btn-secondary btn-sm" id="btn-about-log-refresh" type="button">刷新</button>
-      </div>
-      <pre class="log-box mini" id="about-update-log">正在读取…</pre>
+      <details class="diag fold">
+        <summary class="diag-summary">
+          <span>升级流水</span>
+          <span class="diag-hint">logs/upgrade.log 尾部</span>
+          <span class="diag-caret" aria-hidden="true"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15.5 18 9.5"/></svg></span>
+        </summary>
+        <div class="fold-body">
+          <div class="about-log-head">
+            <span class="diag-hint" style="margin-left:0;">最近 14 行</span>
+            <button class="btn btn-secondary btn-sm" id="btn-about-log-refresh" type="button">刷新</button>
+          </div>
+          <pre class="log-box mini" id="about-update-log">正在读取…</pre>
+        </div>
+      </details>
     </div>
 
     <div class="about-cols">
@@ -4061,11 +3962,10 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
         </dl>
       </div>
 
-      <!-- v2.1.2.0：管理操作不再是「一进来四个按钮」；卸载的说辞按识别出的安装方式给 -->
       <div class="card section">
         <div class="section-head">
           <h2 class="section-title">服务与维护</h2>
-          <p class="section-desc" style="margin:0;">卸载的说法按上面识别出的安装方式给（安装包装的没有 uninstall.bat，源码部署的没有卸载器）。</p>
+          <p class="section-desc">卸载的说法按识别出的安装方式给（安装包装的没有 uninstall.bat，源码部署的没有卸载器）。</p>
         </div>
         <div class="btn-row">
           <button class="btn btn-sm btn-secondary" id="btn-restart" type="button">重启服务</button>
@@ -4152,7 +4052,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
           <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12.5 9.5 17.5 19.5 6.8"/></svg>
         </div>
         <div class="oobe-status-title">已经配置好，服务会持续自动登录</div>
-        <p class="oobe-status-desc">以后断线会自动重连；想改账号 / 密码，就在「状态」页那张「账户与登录密码」卡里改。</p>
+        <p class="oobe-status-desc">以后断线会自动重连；想改账号 / 密码，就在「配置」页的「账号与密码」里改。</p>
       </div>
     </div>
 
@@ -4461,6 +4361,12 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     el.setAttribute('role', type === 'error' ? 'alert' : 'status');
     el.innerHTML = '<span class="toast-icon" aria-hidden="true">' + icon + '</span>' +
                    '<span class="toast-msg">' + esc(msg) + '</span>';
+    /* 审计 P2-7：最多同时 3 条 —— 连点按钮 / Wi-Fi 药丸时别叠成一摞 */
+    var alive = box.querySelectorAll('.toast:not(.out)');
+    if (alive.length >= 3) {
+      var oldest = alive[0];
+      if (oldest && oldest.parentNode) oldest.parentNode.removeChild(oldest);
+    }
     box.appendChild(el);
     var life = ms || 3000;
     setTimeout(function () { el.classList.add('out'); }, life);
@@ -4582,12 +4488,12 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   function renderStatus(s) {
     if (!s || typeof s !== 'object') { setLiveness('unknown', '状态未知', true); return; }
 
-    /* —— 顶栏实时圆点 —— */
+    /* —— 顶栏实时状态 —— */
     if (s.online === true) setLiveness('ok', '已登录', false);
     else if (s.online === false) setLiveness('err', '未登录', false);
     else setLiveness('unknown', '状态未知', true);
 
-    /* —— 网络可达性 —— */
+    /* —— 网络可达性（tile 1） —— */
     if (s.network_reachable === true) {
       setDot('kpi-net-dot', 'ok', false);
       text($('kpi-net-text'), '可达');
@@ -4601,12 +4507,9 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       text($('kpi-net-text'), '未知');
       $('kpi-net').className = 'stat-value tone-muted';
     }
-    var _netSub = '上次检查 ' + fmtTimeOnly(s.last_check_at);
-    if (s.current_ssid) _netSub += ' · Wi-Fi: ' + s.current_ssid;
-    if (s.guard_allowed === false) _netSub += ' · 不在校园网';
-    text($('kpi-net-sub'), _netSub);
+    text($('kpi-net-sub'), '上次检查 ' + fmtTimeOnly(s.last_check_at));
 
-    /* —— 在线状态 —— */
+    /* —— 在线状态（hero 左） —— */
     if (s.online === true) {
       setDot('kpi-online-dot', 'ok', false);
       text($('kpi-online-text'), '已登录');
@@ -4622,28 +4525,28 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     }
     text($('kpi-online-sub'), '登录结果：' + (s.last_login_success === true ? '成功' : (s.last_login_success === false ? '失败' : '-')));
 
-    /* —— 当前账号 —— */
+    /* —— 当前账号 + 上次登录时间（hero 中） —— */
     text($('kpi-account'), s.current_account ? s.current_account : '未配置');
     $('kpi-account').className = 'stat-value mono' + (s.current_account ? '' : ' tone-muted');
-    text($('kpi-account-sub'), s.current_account ? '账号 + 运营商后缀' : '请到「配置」页填写账号');
+    text($('kpi-account-sub'), s.current_account ? '账号 + 运营商后缀' : '到「配置」页填写账号');
+    text($('cred-account'), s.current_account ? s.current_account : '未配置');
+    text($('hero-last-login'), s.last_login_at ? fmtIso(s.last_login_at).slice(5, 16) : '从未');
 
-    /* —— 上次登录时间 —— */
+    /* —— 上次登录（tile 2） —— */
     $('kpi-lastlogin').innerHTML = s.last_login_at ? isoValueHtml(s.last_login_at) : '从未';
-    $('kpi-lastlogin').className = 'stat-value' + (s.last_login_at ? '' : ' tone-muted');
+    $('kpi-lastlogin').className = 'stat-value mono' + (s.last_login_at ? '' : ' tone-muted');
     text($('kpi-lastlogin-sub'), s.last_login_at ? '最近一次登录尝试' : '尚无登录记录');
 
-    /* —— 上次错误（有值 → 警示色边框） —— */
-    var cardErr = $('card-error');
+    /* —— 上次错误：只在有值时以浅红 banner 出现（不再有「上次错误：无」的卡） —— */
+    var banner = $('error-banner');
     if (s.last_error) {
+      if (banner) banner.hidden = false;
       text($('kpi-error'), s.last_error);
-      $('kpi-error').className = 'stat-value tone-warn';
-      cardErr.className = 'card stat-card stat-alert';
       text($('kpi-error-sub'), '发生于 ' + fmtTimeOnly(s.last_check_at));
     } else {
-      text($('kpi-error'), '无');
-      $('kpi-error').className = 'stat-value tone-muted';
-      cardErr.className = 'card stat-card';
-      text($('kpi-error-sub'), '最近一次检查未报错');
+      if (banner) banner.hidden = true;
+      text($('kpi-error'), '');
+      text($('kpi-error-sub'), '');
     }
 
     /* —— 下次检查：记录截止时间，由前端每秒倒计时（不再请求后端） —— */
@@ -4655,6 +4558,26 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       countdownAt = '';
     }
     tickCountdown();
+
+    /* —— 底行紧凑信息：当前 Wi-Fi / 守卫 / 服务运行时长 —— */
+    text($('status-ssid'), s.current_ssid ? s.current_ssid : '未连接 Wi-Fi');
+    var guardEl = $('status-guard');
+    if (guardEl) {
+      if (s.guard_allowed === false) {
+        text(guardEl, '已跳过（不在白名单）');
+        guardEl.className = 'fact-value tone-warn';
+      } else if (s.guard_allowed === true) {
+        text(guardEl, '允许登录');
+        guardEl.className = 'fact-value tone-ok';
+      } else {
+        text(guardEl, '未启用 / 未知');
+        guardEl.className = 'fact-value tone-muted';
+      }
+    }
+    if (isNum(s.service_uptime_sec)) {
+      statusUptimeBase = { sec: Math.max(0, s.service_uptime_sec), at: Date.now() };
+      renderStatusUptime();
+    }
 
     /* —— 登录按钮 —— */
     if (loginWatch) {
@@ -4676,16 +4599,28 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   function tickCountdown() {
     var el = $('kpi-next');
     if (!el) return;
+    var tile = $('kpi-next-tile');
     if (countdownDeadline === null) {
       el.textContent = '未计划';
-      el.className = 'stat-value mono tone-muted';
-      text($('kpi-next-sub'), '周期自检未启用或尚未排期');
+      el.className = 'hero-next-time mono tone-muted';
+      text($('kpi-next-sub'), '周期自检未启用');
+      if (tile) { tile.textContent = '未计划'; tile.className = 'stat-value mono tone-muted'; }
+      text($('kpi-next-tile-sub'), '周期自检未启用或尚未排期');
       return;
     }
     var left = Math.max(0, Math.round((countdownDeadline - Date.now()) / 1000));
-    el.textContent = fmtCountdown(left);
-    el.className = 'stat-value mono' + (left <= 10 ? ' tone-warn' : '');
-    text($('kpi-next-sub'), '剩余 ' + left + ' 秒 · 预计 ' + fmtTimeOnly(countdownAt) + ' 执行');
+    var hm = fmtTimeOnly(countdownAt);
+    if (hm.length > 5) hm = hm.slice(0, 5);
+    el.textContent = hm;
+    el.className = 'hero-next-time mono' + (left <= 10 ? ' tone-warn' : '');
+    text($('kpi-next-sub'), '剩 ' + left + ' 秒');
+    if (tile) {
+      /* tile 里只放「还剩多久」（22:00 那种 mm:ss 会被误读成钟点） */
+      var mins = Math.ceil(left / 60);
+      tile.textContent = left < 60 ? (left + ' 秒') : (mins + ' 分钟');
+      tile.className = 'stat-value mono' + (left <= 10 ? ' tone-warn' : '');
+    }
+    text($('kpi-next-tile-sub'), '预计 ' + hm + ' 执行');
   }
 
   /* v2.1.2.0 动效：数值/状态变了就眨一下 —— 每 3 秒轮询一次，光盯着数字很难发现变化。
@@ -4796,17 +4731,12 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
 
   function setPwdBadge(status) {
     var badge = $('pwd-badge');
-    var card = $('card-password');
-    if (!badge) return;
-    if (status === 'set') {
-      badge.textContent = '已设置';
-      badge.className = 'badge badge-ok';
-      if (card) card.className = 'card section';
-    } else {
-      badge.textContent = '未设置';
-      badge.className = 'badge badge-err';
-      if (card) card.className = 'card section card-alert';
+    var set = (status === 'set');
+    if (badge) {
+      badge.textContent = set ? '已设置' : '未设置';
+      badge.className = 'badge ' + (set ? 'badge-ok' : 'badge-err');
     }
+    text($('cred-pwd'), set ? '已设置' : '未设置');
   }
 
   function loadConfig() {
@@ -4835,7 +4765,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       var diskEl = $('cfg-update-disk');
       if (diskEl) diskEl.value = String(c.update_min_free_disk_mb || 200);
       clearErrors();
-      text($('config-state'), '已从服务端读取，修改后点击保存');
+      captureCfgBaseline();
     }).catch(function () {
       toast('读取配置失败，请稍后重试', 'error');
     });
@@ -4886,10 +4816,10 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     if (!box) return;
     var parts = box.value.replace(/，/g, ',').split(',').map(function (s) { return s.trim(); })
       .filter(function (s) { return s; });
-    if (parts.indexOf(name) >= 0) { toast('“' + name + '”已经在里面了', 'ok'); return; }
+    if (parts.indexOf(name) >= 0) { toast('“' + name + '”已经在里面了', 'success'); return; }
     parts.push(name);
     box.value = parts.join(',');
-    toast('已加入：' + name, 'ok');
+    toast('已加入：' + name, 'success');
   }
 
   function collectConfig() {
@@ -4955,20 +4885,34 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       toast('表单校验未通过，请修正标红字段', 'warn');
       return;
     }
-    if (btn) btn.disabled = true;
+    if (btn) { btn.disabled = true; btn.classList.add('loading'); }
     /* v2.1.4.0（审计 W-2）：关于页的「保存升级设置」只该提交升级三项。
        以前整表 collectConfig() 一起发：没打开过配置页时 host / port / timeout / ui_port
        都是空 → 后端校验必 400，「新装用户先开自动升级」这条路根本走不通。 */
     API.saveConfig(skipValidate ? collectUpdateSettings() : collectConfig()).then(function (r) {
       if (r && r.ok) {
         toast('配置已保存', 'success');
-        text($('config-state'), '已保存 · ' + nowClock());
+        cfgSavedAt = nowClock();
+        captureCfgBaseline();
       } else {
         toast('保存失败：' + ((r && r.error) || '未知错误'), 'error');
       }
     }).catch(function (err) {
       toast('保存失败：' + ((err && err.message) || '请求失败，请检查服务状态'), 'error');
-    }).then(function () { if (btn) btn.disabled = false; });
+    }).then(function () { if (btn) { btn.disabled = false; btn.classList.remove('loading'); } });
+  }
+
+  /* v2.1.6.0（审计 P1-3）：保存账号 / 密码后只刷新凭据相关显示，*不* 整表重读配置。
+     账号栏与运营商栏本身是配置的一部分 —— 保存成功后同步基线里的这两项，
+     免得页脚把「刚保存的账号」还当成未保存改动。 */
+  function refreshAfterCredentialSave(account, savedPwd) {
+    if (account) {
+      var sfx = $('cfg-suffix') ? $('cfg-suffix').value : '';
+      text($('cred-account'), account + (sfx || ''));
+      if (cfgBaseline) { cfgBaseline['cfg-account'] = account; cfgBaseline['cfg-suffix'] = sfx; }
+    }
+    if (savedPwd) setPwdBadge('set');
+    renderCfgState();
   }
 
   function bindConfig() {
@@ -4976,6 +4920,19 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     if (saveBtn) saveBtn.addEventListener('click', function () { saveConfigFrom(saveBtn, false); });
     var saveUpd = $('btn-save-update-settings');
     if (saveUpd) saveUpd.addEventListener('click', function () { saveConfigFrom(saveUpd, true); });
+    /* 审计 P2-4：输入框里按 Enter = 点对应的保存按钮（账号卡走「保存账号与密码」，
+       配置页其余项走页脚「保存配置」；中文输入法组字期间的 Enter 不算） */
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter' || ev.isComposing) return;
+      var t = ev.target;
+      if (!t || t.tagName !== 'INPUT') return;
+      if (t.type === 'checkbox' || t.type === 'radio' || t.type === 'file') return;
+      if (t.closest && t.closest('#card-credentials')) {
+        ev.preventDefault(); var pb = $('btn-save-pwd'); if (pb && !pb.disabled) pb.click();
+      } else if (t.closest && t.closest('#panel-config')) {
+        ev.preventDefault(); var cb = $('btn-save-config'); if (cb && !cb.disabled) cb.click();
+      }
+    });
 
     var pwdBtn = $('btn-save-pwd');
     if (pwdBtn) {
@@ -5015,7 +4972,9 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
             $('pwd-new').value = '';
             $('pwd-confirm').value = '';
             clearErrors();
-            loadConfig();
+            /* v2.1.6.0（审计 P1-3）：这里以前整表 loadConfig() —— 同页「认证网关 / 自动化」
+               里未保存的改动会被服务端旧值静默覆盖，脏标记也一起清掉。只刷新凭据相关显示。 */
+            refreshAfterCredentialSave(account, p1 ? 'set' : '');
           } else {
             setFieldError('pwd-new', 'err-pwd', (r && r.error) || '保存失败');
           }
@@ -5027,6 +4986,124 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   }
 
   /* ============================================================
+     分区 5.5 · 配置页交互（v2.1.6.0 重做）
+     —— 未保存提示 / 撤销修改 / 密码可见性 / 状态页「去配置」
+     都只碰界面状态：不改 API、不改后端、不改任何存储逻辑。
+     ============================================================ */
+  var CFG_FORM_IDS = ['cfg-host', 'cfg-port', 'cfg-account', 'cfg-suffix',
+    'cfg-auto-enabled', 'cfg-auto-interval', 'cfg-network-timeout', 'cfg-ui-port',
+    'cfg-guard-enabled', 'cfg-guard-ssids', 'cfg-guard-subnets'];
+  var cfgBaseline = null;
+  var cfgSavedAt = '';
+
+  function cfgFormSnapshot() {
+    var o = {};
+    CFG_FORM_IDS.forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      o[id] = (el.type === 'checkbox') ? !!el.checked : String(el.value);
+    });
+    return o;
+  }
+
+  function cfgSame(a, b) {
+    if (!a || !b) return true;
+    for (var i = 0; i < CFG_FORM_IDS.length; i++) {
+      var k = CFG_FORM_IDS[i];
+      if (String(a[k]) !== String(b[k])) return false;
+    }
+    return true;
+  }
+
+  function cfgHasUnsaved() { return !!cfgBaseline && !cfgSame(cfgFormSnapshot(), cfgBaseline); }
+
+  /* 读取 / 保存成功后记一次基线：之后任何表单改动都会让页脚变成「有未保存改动」 */
+  function captureCfgBaseline() { cfgBaseline = cfgFormSnapshot(); renderCfgState(); }
+
+  function renderCfgState() {
+    var dirty = cfgHasUnsaved();
+    var dot = $('config-dirty-dot');
+    if (dot) dot.hidden = !dirty;
+    var reset = $('btn-config-reset');
+    if (reset) reset.disabled = !dirty;
+    var st = $('config-state');
+    if (st) {
+      st.textContent = dirty ? '有未保存改动'
+        : (cfgSavedAt ? ('已保存 · ' + cfgSavedAt) : '已从服务端读取');
+      st.classList.toggle('is-dirty', dirty);
+    }
+    /* 离开配置页时，页签上留一个小圆点（提示还有没保存的东西） */
+    var tabDot = $('tab-dot-config');
+    if (tabDot) tabDot.hidden = !dirty;
+  }
+
+  function applyCfgToForm(snap) {
+    if (!snap) return;
+    Object.keys(snap).forEach(function (id) {
+      var el = $(id);
+      if (!el) return;
+      if (el.type === 'checkbox') el.checked = !!snap[id];
+      else el.value = snap[id];
+    });
+  }
+
+  function bindCfgDirty() {
+    var panel = $('panel-config');
+    if (!panel) return;
+    function onEdit(ev) {
+      var t = ev.target;
+      if (!t || !t.id || CFG_FORM_IDS.indexOf(t.id) < 0) return;
+      renderCfgState();
+    }
+    panel.addEventListener('input', onEdit);
+    panel.addEventListener('change', onEdit);
+    var reset = $('btn-config-reset');
+    if (reset) reset.addEventListener('click', function () {
+      if (!cfgBaseline) return;
+      applyCfgToForm(cfgBaseline);
+      clearErrors();
+      renderCfgState();
+      toast('已撤销未保存的修改', 'info', 2000);
+    });
+  }
+
+  /* 密码框「显示 / 隐藏」：只切 input.type，不改校验、不改提交、不碰存储 */
+  function bindPwdToggles() {
+    var btns = document.querySelectorAll('.pwd-toggle');
+    Array.prototype.forEach.call(btns, function (btn) {
+      btn.addEventListener('click', function () {
+        var el = $(btn.getAttribute('data-pwd'));
+        if (!el) return;
+        var show = el.type === 'password';
+        el.type = show ? 'text' : 'password';
+        btn.classList.toggle('is-on', show);
+        btn.setAttribute('aria-label', show ? '隐藏密码' : '显示密码');
+        btn.title = show ? '隐藏密码' : '显示密码';
+      });
+    });
+  }
+
+  /* 状态页「去配置修改」：切到配置页 + 聚焦账号输入框（并把它滚进视野） */
+  function bindAccountSummary() {
+    var btn = $('btn-goto-config');
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      activateTab('config', false);
+      var card = $('card-credentials');
+      if (card && card.scrollIntoView) card.scrollIntoView({ block: 'center' });
+      var el = $('cfg-account');
+      if (el && el.focus) { try { el.focus(); el.select(); } catch (e) { /* 忽略 */ } }
+    });
+  }
+
+  /* 状态页底行「服务运行时长」：/api/about 给一次，本地每秒走字 */
+  var statusUptimeBase = null;
+  function renderStatusUptime() {
+    if (!statusUptimeBase) return;
+    text($('status-svc-uptime'),
+         fmtDuration(statusUptimeBase.sec + (Date.now() - statusUptimeBase.at) / 1000));
+  }
+  /* ============================================================
      分区 6/6 · 日志 / 关于 / 启动
      ============================================================ */
   var logOffset = 0;
@@ -5035,6 +5112,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   var logUpdatedAt = null;
   var logLevel = '';  /* 当前等级筛选：'' 表示全部 */
   var logSeq = 0;     /* 审计 P3-5：请求序号 —— 只有最新一次请求的响应允许落地 */
+  var logStick = true; /* v2.1.6.0（审计 P1-1）：用户是否停在日志底部（上滑 = 暂停吸底） */
 
   function renderLog() {
     var box = $('log-box');
@@ -5047,8 +5125,9 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     }
     box.textContent = view.length ? view.join('\n') : '暂无日志';
     box.className = 'log-box' + (view.length ? '' : ' is-empty');
-    if ($('log-autoscroll').checked) box.scrollTop = box.scrollHeight;
-    else box.scrollTop = keep;
+    /* v2.1.6.0（审计 P1-1）：以前无条件吸底 —— 用户上滑看历史，每 2 秒轮询都会把视图拽回底部。
+       现在只有「自动滚动开着 + 用户自己停在底部」才吸底；上滑即暂停，滚回底部自动恢复。 */
+    box.scrollTop = ($('log-autoscroll').checked && logStick) ? box.scrollHeight : keep;
     text($('log-count'), (keyword ? view.length + ' / ' + logLines.length : view.length) + ' 行');
   }
 
@@ -5077,9 +5156,10 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       text($('log-offset'), 'offset ' + logOffset);
       text($('log-size'), fmtBytes(r.total_size || 0));
       text($('log-updated'), '更新于 ' + logUpdatedAt);
-    }).catch(function () {
-      if (seq !== logSeq) return;   /* 过期请求的失败也别覆盖最新状态 */
+    }).then(function () { return true; }).catch(function () {
+      if (seq !== logSeq) return false;   /* 过期请求的失败也别覆盖最新状态 */
       text($('log-updated'), '拉取失败');
+      return false;   /* 审计 P2-6：把结果交给调用方，失败别再弹「刷新成功」 */
     });
   }
 
@@ -5089,10 +5169,20 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     var filter = $('log-filter');
     if (filter) filter.addEventListener('input', renderLog);
     var auto = $('log-autoscroll');
-    if (auto) auto.addEventListener('change', function () { if (auto.checked) renderLog(); });
+    if (auto) auto.addEventListener('change', function () {
+      if (auto.checked) { logStick = true; renderLog(); }
+    });
+    /* 用户一上滑就暂停吸底；滚回底部再恢复（不强行改用户的勾选） */
+    var logBox = $('log-box');
+    if (logBox) logBox.addEventListener('scroll', function () {
+      logStick = logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight <= 24;
+    });
     var refresh = $('btn-log-refresh');
     if (refresh) refresh.addEventListener('click', function () {
-      reloadLog().then(function () { toast('日志已刷新', 'success', 2000); });
+      reloadLog().then(function (ok) {
+        if (ok === false) toast('日志刷新失败（服务没响应？）', 'error', 4000);
+        else toast('日志已刷新', 'success', 2000);
+      });
     });
     var dl = $('btn-log-download');
     if (dl) dl.addEventListener('click', function () {
@@ -5151,6 +5241,8 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       text($('about-started'), fmtIso(r.service_started_at));
       uptimeBase = { sec: Number(r.service_uptime_sec) || 0, at: Date.now() };
       text($('about-uptime'), fmtDuration(uptimeBase.sec));
+      statusUptimeBase = { sec: uptimeBase.sec, at: uptimeBase.at };
+      renderStatusUptime();
       if (r.install && r.install.mode) renderInstallMode(r.install);
       /* v2.1.3.13（P3-3）：三条绝对路径只上屏折叠路径（完整路径进 title） */
       showPath($('about-config'), r.config_file);
@@ -5158,6 +5250,8 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       showPath($('about-log'), r.log_file);
     }).catch(function () {
       text($('about-version'), '读取失败');
+      var vb = $('ver-badge');
+      if (vb && vb.textContent === 'v-') vb.textContent = '版本未知';
     }).then(function () {
       /* /api/log_file_path 提供日志文件的绝对路径，作为权威来源优先展示 */
       return API.logPath().then(function (p) {
@@ -5210,6 +5304,12 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       text(localEl, 'v' + (r.local_version || '-'));
       text(latestEl, r.latest_version ? 'v' + r.latest_version : '未知');
       text(atEl, r.last_check_at ? fmtIso(r.last_check_at) : '尚未检查');
+      /* 审计 P2-2：更新按钮跟着状态走 —— 已是最新时「立即升级」禁用；
+         检查 / 下载 / 升级进行中两个按钮都禁用（以前能连点，后端回 409 才报错）。 */
+      var checkBtn0 = $('btn-update-check-now');
+      var installBtn0 = $('btn-update-install-now');
+      if (checkBtn0) checkBtn0.disabled = !!r.state;
+      if (installBtn0) installBtn0.disabled = !r.update_available || !!r.state;
       if (r.state) {
         renderUpdateBanner(r);
         var t = $('update-banner-title');
@@ -5223,7 +5323,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
         show('err', _ICO.warn, '上次检查失败：' + r.last_error);
       } else if (r.update_available) {
         show('warn', _ICO.down, '发现新版本 v' + (r.latest_version || '?') + '（当前 v' +
-             (r.local_version || '?') + '）—— 到「配置 → 自动化」点「立即升级」');
+             (r.local_version || '?') + '）—— 点下面的「立即升级」');
       } else if (r.last_check_at) {
         show('ok', _ICO.check, '已是最新' + (r.latest_version ? '（远端 v' + r.latest_version + '）' : ''));
       } else {
@@ -5297,7 +5397,8 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
        离开就停；其它页（状态 / 配置 / 关于）不再白白每 2 秒拉一次日志。 */
     if (name === 'log') startLogPolling();
     else stopLogPolling();
-    if (name === 'config') loadConfig();
+    /* v2.1.6.0：配置页有未保存改动时，切回来不重新读服务端（改动不会被静默冲掉） */
+    if (name === 'config') { if (cfgHasUnsaved()) renderCfgState(); else loadConfig(); }
     else if (name === 'about') { loadAbout(); renderAboutUpdate(); }
   }
 
@@ -5348,12 +5449,13 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
      判定交给后端 /api/oobe（账号或密码缺一 = 需要引导）：
        - 不落任何新状态文件 —— 配齐了自然不再出现，删密码 / 重装又会出现；
        - 「稍后再说」只在本标签页会话内隐藏（sessionStorage），不改配置；
-       - 第 2 步失败可原地重试，退出去也能在「状态」页那张卡里手改。
+       - 第 2 步失败可原地重试，退出去也能在「配置」页里手改。
      ============================================================ */
   var OOBE_DISMISS_KEY = 'drcom-oobe-dismissed';
   var OOBE_VERIFY_MS = 30000;
   var oobeStep = 1;
   var oobeTimer = null;
+  var oobeClosed = false;   /* 审计 P2-9：弹层被关掉后，迟到的验证回调不许再改界面 / 起轮询 */
   var oobeDeadline = 0;
   var oobeBaselineCheckAt = null;
 
@@ -5404,6 +5506,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   function oobeOpen() {
     var el = $('oobe');
     if (!el || !el.hidden) return;
+    oobeClosed = false;
     oobeSetStep(1);
     var accEl = $('oobe-account');
     var p1 = $('oobe-pwd');
@@ -5420,6 +5523,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   }
 
   function oobeClose(dismiss) {
+    oobeClosed = true;
     if (oobeTimer) { clearInterval(oobeTimer); oobeTimer = null; }
     var el = $('oobe');
     if (el) closeModal(el);
@@ -5465,6 +5569,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   }
 
   function oobeVerify() {
+    if (oobeClosed) return;
     if (oobeTimer) { clearInterval(oobeTimer); oobeTimer = null; }
     oobeSetStep(2);
     oobeBaselineCheckAt = null;
@@ -5490,7 +5595,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   }
 
   function oobePoll() {
-    if (oobeStep !== 2) return;
+    if (oobeClosed || oobeStep !== 2) return;
     if (Date.now() > oobeDeadline) {
       oobeFail('等了 30 秒还没拿到登录结果');
       return;
@@ -5511,7 +5616,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     var spinner = $('oobe-spinner');
     if (spinner) spinner.hidden = true;
     text($('oobe-verify-title'), '这次没有验证成功');
-    text($('oobe-verify-desc'), '账号 / 密码 / 运营商可能有一项不对；也可以先跳过，稍后在「状态」页那张卡里改。');
+    text($('oobe-verify-desc'), '账号 / 密码 / 运营商可能有一项不对；也可以先跳过，稍后在「配置」页里改。');
     var result = $('oobe-result');
     var title = $('oobe-result-title');
     var desc = $('oobe-result-desc');
@@ -5521,6 +5626,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   }
 
   function oobeDone() {
+    if (oobeClosed) return;
     if (oobeTimer) { clearInterval(oobeTimer); oobeTimer = null; }
     if (oobeStep === 3) return;
     var spinner = $('oobe-spinner');
@@ -5571,6 +5677,9 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     bindTabs();
     bindLogin();
     bindConfig();
+    bindCfgDirty();
+    bindPwdToggles();
+    bindAccountSummary();
     bindLog();
     bindAbout();
     bindAboutUpdate();
@@ -5598,6 +5707,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     setInterval(function () {
       if (document.hidden) return;
       if (uptimeBase) text($('about-uptime'), fmtDuration(uptimeBase.sec + (Date.now() - uptimeBase.at) / 1000));
+      renderStatusUptime();
     }, 1000);
 
     document.addEventListener('visibilitychange', function () {
@@ -5614,6 +5724,8 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   var updateTimer = null;
   var updateStateCache = null;
   var updateSuccessHideAt = 0;
+  var updateHideState = null;       /* 上一次渲染到的 state —— 只在「进入 success」时重置 7 秒计时（审计 P1-2） */
+  var updateBannerDismissed = false; /* 用户点过 × / 知道了：同一状态周期内不再弹回来 */
   var POLL_UPDATE_MS = 5000;
 
   function getUpdateJson(url) {
@@ -5631,8 +5743,18 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     var state = data && data.state;
     if (!state) {
       banner.hidden = true;
+      updateHideState = null;
+      updateBannerDismissed = false;
       return;
     }
+    /* 审计 P1-2：以前每次轮询都重设 7 秒隐藏计时 → 横幅永远关不掉；点过「知道了」5 秒后又弹回。
+       现在只在「状态发生变化」时重置计时与「已关闭」标记。 */
+    if (state !== updateHideState) {
+      updateHideState = state;
+      updateBannerDismissed = false;
+      if (state === 'success') updateSuccessHideAt = Date.now() + 7000;
+    }
+    if (updateBannerDismissed && state === 'success') { banner.hidden = true; return; }
     banner.hidden = false;
     banner.classList.remove('warn', 'error', 'success');
     var icon = $('update-banner-icon');
@@ -5672,8 +5794,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       action.textContent = '知道了';
       // v2.0.0 新增：在 action 按钮旁加一个「查看更新日志」快捷链接
       ensureChangelogShortcut(banner, action);
-      // 7 秒后自动隐藏（也由 5 分钟服务端清理兜底）
-      updateSuccessHideAt = Date.now() + 7000;
+      /* 7 秒后自动隐藏（由上面的状态变化分支统一计时；服务端 5 分钟清理兜底） */
     } else if (state === 'error') {
       banner.classList.add('error');
       icon.innerHTML = _ICO.cross;
@@ -5694,6 +5815,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
       renderUpdateBanner(r);
       // 7 秒后自动隐藏绿 banner（前端兜底）
       if (r.state === 'success' && updateSuccessHideAt && Date.now() > updateSuccessHideAt) {
+        updateBannerDismissed = true;   /* 自动隐藏后，同一状态周期内别再弹回来 */
         var bnr = $('update-banner');
         if (bnr) bnr.hidden = true;
       }
@@ -5710,6 +5832,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     // 关闭按钮（仅 success / error 时有效）
     var dismiss = $('update-banner-dismiss');
     if (dismiss) dismiss.addEventListener('click', function () {
+      updateBannerDismissed = true;
       var b = $('update-banner'); if (b) b.hidden = true;
     });
     // 横幅 action 按钮（success=知道了 → 隐藏；error=查看详情 → 打开历史弹窗）
@@ -5717,6 +5840,7 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
     if (action) action.addEventListener('click', function () {
       var s = updateStateCache && updateStateCache.state;
       if (s === 'success') {
+        updateBannerDismissed = true;
         var b = $('update-banner'); if (b) b.hidden = true;
       } else if (s === 'error') {
         openUpdateHistoryModal();
@@ -5919,7 +6043,14 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
   (function () {
     var checkBtn = $('btn-update-check-now');
     var installBtn = $('btn-update-install-now');
+    function setUpdBtn(btn, busy) {
+      if (!btn) return;
+      btn.disabled = busy;
+      btn.classList.toggle('loading', busy);
+    }
     if (checkBtn) checkBtn.addEventListener('click', function () {
+      if (checkBtn.disabled) return;   /* 审计 P2-7：防连点 */
+      setUpdBtn(checkBtn, true);
       toast('正在检查 GitHub 最新版本...', 'warn');
       postUpdateJson('/api/update/check')
         .then(function (data) {
@@ -5930,9 +6061,11 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
           }
           if (typeof pollUpdate === 'function') pollUpdate();
         })
-        .catch(function (err) { toast('检查失败：' + ((err && err.message) || '请求失败，请检查服务状态'), 'error', 6000); });
+        .catch(function (err) { toast('检查失败：' + ((err && err.message) || '请求失败，请检查服务状态'), 'error', 6000); })
+        .then(function () { setUpdBtn(checkBtn, false); if (typeof renderAboutUpdate === 'function') renderAboutUpdate(); });
     });
     if (installBtn) installBtn.addEventListener('click', function () {
+      if (installBtn.disabled) return;   /* 审计 P2-7：防连点 */
       if (!confirm('确认立即升级？\n\n升级期间（约 30-60 秒）：\n- 服务会短暂停止\n- Web UI 不可用\n- 进度通过升级状态横幅实时显示\n\n继续？')) return;
       toast('正在触发升级...', 'warn', 4000);
       postUpdateJson('/api/update/install')
@@ -5944,7 +6077,8 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
           }
           if (typeof pollUpdate === 'function') pollUpdate();
         })
-        .catch(function (err) { toast('升级启动失败：' + ((err && err.message) || '请求失败'), 'error', 6000); });
+        .catch(function (err) { toast('升级启动失败：' + ((err && err.message) || '请求失败'), 'error', 6000); })
+        .then(function () { setUpdBtn(installBtn, false); if (typeof renderAboutUpdate === 'function') renderAboutUpdate(); });
     });
   })();
 
@@ -6119,6 +6253,12 @@ details.diag > summary:active .diag-caret { transform: scale(0.9); }
          ? ('「' + it.name + '」有专属密码文件（password.' + it.name + '.txt）')
          : ('「' + it.name + '」现在跟别的方案共用公共密码（填下面的密码 = 给它单独设一个）'))
       : '选中方案后可在这里给它单独设账号 / 密码');
+    /* v2.1.6.0：没有方案（或没选中）时「应用 / 删除」置灰，避免点了只报错 */
+    var hasOpt = !!(sel && sel.value && lastProfileItems.length);
+    var applyBtn = $('btn-profile-apply');
+    var delBtn = $('btn-profile-delete');
+    if (applyBtn) applyBtn.disabled = !hasOpt;
+    if (delBtn) delBtn.disabled = !hasOpt;
   }
 
   function loadProfiles() {
