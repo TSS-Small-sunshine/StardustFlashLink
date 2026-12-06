@@ -1387,14 +1387,14 @@ check("v2.1.1.0 网络监视：拿到地址才算「刚连上网」",
       and _w1.observe_address("172.16.59.11") == (False, ""))
 _w2 = svc.NetworkWatcher()
 _w2.observe_address("10.0.0.5")
-check("v2.1.1.0 网络监视：换网立刻检查，断网不折腾",
+check("v2.1.1.0 网络监视：换网立刻检查，断网不折腾（v2.1.6.1：空读不再武装下一次）",
       _w2.observe_address("172.16.30.7")[0] is True
       and _w2.observe_address("") == (False, "")
-      and _w2.observe_address("172.16.30.7")[0] is True)
+      and _w2.observe_address("172.16.30.7") == (False, ""))
 _w3 = svc.NetworkWatcher()
-check("v2.1.1.0 网络监视：Wi-Fi 名变了才算「换场景」",
+check("v2.1.1.0 网络监视：Wi-Fi 名变了才算「换场景」（v2.1.6.1：首次就绪也补一次检查）",
       _w3.observe_ssid(None) == (False, "")
-      and _w3.observe_ssid("Campus-WiFi") == (False, "")
+      and _w3.observe_ssid("Campus-WiFi")[0] is True
       and _w3.observe_ssid("Dorm-WiFi")[0] is True
       and _w3.observe_ssid("Dorm-WiFi") == (False, "")
       and "Dorm-WiFi" in _w3.observe_ssid("Campus-WiFi")[1])
@@ -1408,6 +1408,296 @@ check("v2.1.1.0 采样节拍：便宜通道秒级、贵通道明显更慢",
       repr((svc.NETWATCH_TICK_SEC, svc.NETWATCH_SSID_EVERY_TICKS)))
 check("v2.1.1.0 状态里留了「为什么突然查了一次」",
       "last_net_change_at" in svc.STATE and "last_net_change_why" in svc.STATE)
+
+# ============================================================
+# v2.1.6.1（issue #81）：真机三条根因的回归断言
+#   现象 1/2 —— 启动 / 周期检查前的 SSID 就绪等待 + 网络位置未知时跳过（不记失败、不退避）
+#   现象 3 —— observe_address 空读不覆盖记忆 + watcher 整个线程一份
+#   现象 4 —— 「网络已可达」新文案带总等待，metrics 新老格式都能解析
+# ============================================================
+
+# --- 现象 3a：空读不武装下一次（真机 14 分钟 7 次「（无）→ 同一地址」假变化）---
+_w81 = svc.NetworkWatcher()
+check("v2.1.6.1 网络监视：一次空读不覆盖记忆，同一地址不会被判成「刚连上网」",
+      _w81.observe_address("10.0.0.5")[0] is True
+      and _w81.observe_address("") == (False, "")
+      and _w81.observe_address("10.0.0.5") == (False, "")
+      and _w81.address == "10.0.0.5")
+_w81s = svc.NetworkWatcher()
+check("v2.1.6.1 网络监视：Wi-Fi 名「首次就绪」也要触发一次（把启动那次跳过的检查补回来）",
+      _w81s.observe_ssid(None) == (False, "")
+      and _w81s.observe_ssid("Campus-WiFi")[0] is True
+      and _w81s.observe_ssid("Campus-WiFi") == (False, ""))
+
+# --- 现象 3b：watcher 整个线程只建一次（真跑两轮周期自检，数实例化次数）---
+_w81_count = [0]
+_w81_saved = {k: getattr(svc, k, None) for k in
+              ("NetworkWatcher", "_load_config", "run_once", "STOP_EVENT", "NETWATCH_TICK_SEC",
+               "compute_periodic_wait_sec", "logger")}
+_w81_ip_saved = _proto.primary_local_ip
+_w81_ssid_periodic = _proto.get_current_ssid
+_w81_reasons = []
+
+
+class _CountingWatcher(svc.NetworkWatcher):
+    def __init__(self):
+        super().__init__()
+        _w81_count[0] += 1
+
+
+class _QuietLogger81:
+    def info(self, *a, **k):
+        pass
+
+    def warning(self, *a, **k):
+        pass
+
+    def exception(self, *a, **k):
+        pass
+
+
+def _run_once81(reason):
+    _w81_reasons.append(reason)
+    if len(_w81_reasons) >= 2:
+        svc.STOP_EVENT.set()
+
+
+svc.NetworkWatcher = _CountingWatcher
+svc._load_config = lambda: {"auto_check_enabled": True, "auto_check_interval_min": 30,
+                            "host": "172.16.80.3", "port": 80}
+svc.run_once = _run_once81
+svc.STOP_EVENT = threading.Event()
+svc.NETWATCH_TICK_SEC = 0.01
+svc.compute_periodic_wait_sec = lambda *a, **k: 0.02
+svc.logger = _QuietLogger81()
+_proto.primary_local_ip = lambda host, port=80: "10.0.0.5"
+_proto.get_current_ssid = lambda: "Campus-WiFi"    # 播种已经有名字 → 不该再触发「首次就绪」
+svc.run_periodic()
+_proto.primary_local_ip = _w81_ip_saved
+_proto.get_current_ssid = _w81_ssid_periodic
+for _k81, _v81 in _w81_saved.items():
+    setattr(svc, _k81, _v81)
+check("v2.1.6.1 周期自检的 watcher 提到循环外：跑两轮只建 1 个（不再每轮重建）",
+      _w81_count[0] == 1 and _w81_reasons == ["periodic", "periodic"],
+      repr((_w81_count[0], _w81_reasons)))
+
+# --- 现象 1/2a：只有「按 Wi-Fi 切方案」或「守卫按 Wi-Fi 名」才值得等名字 ---
+check("v2.1.6.1 值不值得等 Wi-Fi 名：只看配置里的两条判据（纯逻辑）",
+      svc._ssid_matters_for_check({"profiles_auto_switch": True, "profiles": {"宿舍": {}}}) is True
+      and svc._ssid_matters_for_check({"network_guard_enabled": True,
+                                       "guard_allowed_ssids": "Campus-WiFi"}) is True
+      and svc._ssid_matters_for_check({"network_guard_enabled": True,
+                                       "guard_allowed_subnets": "172.16.0.0/12"}) is False
+      and svc._ssid_matters_for_check({}) is False)
+
+# --- 现象 1/2b：启动触发先有界等 Wi-Fi 名，拿到再跑首次检查 ---
+_w81_st_saved = {k: getattr(svc, k, None) for k in
+                 ("STARTUP_GRACE_SEC", "STARTUP_SSID_PROBE_SEC", "_load_config", "run_once",
+                  "STOP_EVENT", "logger")}
+_w81_ssid_saved = _proto.get_current_ssid
+_w81_st_seq = ["", "", "Campus-WiFi", "Campus-WiFi"]
+_w81_st_probes = []
+_w81_st_ran = []
+
+
+def _ssid_81():
+    _w81_st_probes.append(1)
+    return _w81_st_seq.pop(0) if _w81_st_seq else "Campus-WiFi"
+
+
+_proto.get_current_ssid = _ssid_81
+svc.STARTUP_GRACE_SEC = 0.01
+svc.STARTUP_SSID_PROBE_SEC = 0.01
+svc.STOP_EVENT = threading.Event()
+svc.logger = _QuietLogger81()
+svc._load_config = lambda: {"profiles_auto_switch": True, "profiles": {"宿舍": {}},
+                            "network_guard_enabled": False, "network_wait_timeout_sec": 60}
+svc.run_once = lambda reason: _w81_st_ran.append(reason)
+svc._startup_trigger()
+check("v2.1.6.1 启动触发有界等 Wi-Fi 名：探到名字才跑首次检查（不再 3 秒就开跑）",
+      _w81_st_ran == ["startup"] and len(_w81_st_probes) >= 3,
+      repr((_w81_st_ran, len(_w81_st_probes))))
+
+# 不需要等名字时（没开切方案 / 守卫不按名字）不许白等
+_w81_st_ran.clear()
+_w81_st_probes.clear()
+svc._load_config = lambda: {"profiles_auto_switch": False, "profiles": {},
+                            "network_guard_enabled": False, "network_wait_timeout_sec": 60}
+svc._startup_trigger()
+check("v2.1.6.1 启动触发：不需要 Wi-Fi 名时一次都不探（不拖慢首次登录）",
+      _w81_st_ran == ["startup"] and len(_w81_st_probes) == 0,
+      repr((_w81_st_ran, len(_w81_st_probes))))
+_proto.get_current_ssid = _w81_ssid_saved
+for _k81, _v81 in _w81_st_saved.items():
+    setattr(svc, _k81, _v81)
+
+# --- 现象 1：SSID 晚到两跳 → 先等、切对方案、再登录 ---
+_p81_saved = {k: getattr(_proto, k, None) for k in
+              ("_RUN_LOCK", "_STATE", "_STATE_LOCK", "_log", "_load_config", "get_current_ssid",
+               "_auto_profile", "get_local_ips", "guard_allows", "_set_state", "wait_network",
+               "is_online", "_get_password", "login", "_now_iso", "_backoff_until",
+               "_set_backoff", "_reset_backoff", "SSID_WAIT_PROBE_SEC", "SSID_WAIT_MAX_SEC")}
+_p81_order = []
+_p81_seen = {}
+_p81_cfg = {"host": "172.16.80.3", "port": 80, "account": "2023000001", "suffix": "",
+            "auto_check_interval_min": 30, "network_wait_timeout_sec": 10,
+            "profiles_auto_switch": True, "profiles": {"宿舍": {}}, "active_profile": "家",
+            "network_guard_enabled": False, "guard_allowed_ssids": "", "guard_allowed_subnets": ""}
+_p81_seq = ["", "Campus-WiFi"]
+_proto._RUN_LOCK = threading.Lock()
+_proto._STATE = {}
+_proto._STATE_LOCK = threading.Lock()
+_proto._log = lambda *a, **k: None
+_proto._load_config = lambda: dict(_p81_cfg)
+_proto.SSID_WAIT_PROBE_SEC = 0.01
+
+
+def _ssid_p81():
+    _v = _p81_seq.pop(0) if _p81_seq else "Campus-WiFi"
+    _p81_order.append(("ssid", _v))
+    return _v
+
+
+def _auto_p81(ssid):
+    _p81_order.append(("switch", ssid))
+    return "宿舍"
+
+
+_proto.get_current_ssid = _ssid_p81
+_proto._auto_profile = _auto_p81
+_proto.get_local_ips = lambda: ["172.16.1.20"]
+_proto.guard_allows = lambda cfg, ssid, ips: (True, "")
+_proto._set_state = lambda **k: _p81_seen.update(k)
+_proto.wait_network = lambda *a, **k: True
+_proto.is_online = lambda host: False
+_proto._get_password = lambda: "#Demo-Pwd-0000#"
+_proto.login = lambda *a, **k: (_p81_order.append(("login", a[2])), (True, "ok"))[1]
+_proto._now_iso = lambda: "2026-12-06T19:37:00"
+_proto._backoff_until = lambda: None
+_proto._set_backoff = lambda *a, **k: None
+_proto._reset_backoff = lambda *a, **k: None
+_proto.run_once("periodic")     # 启动路径由 _startup_trigger 等；这里测周期 / 网络变化路径
+check("v2.1.6.1 SSID 晚到（周期检查）：先等名字 → 按 Wi-Fi 切方案 → 再登录（不再用错后缀）",
+      [x[0] for x in _p81_order] == ["ssid", "ssid", "switch", "login"]
+      and _p81_order[2] == ("switch", "Campus-WiFi"),
+      repr(_p81_order))
+
+# --- 现象 2：Wi-Fi 名与本机地址都读不到 → 跳过，不白等 / 不记失败 / 不退避 ---
+_p81_flags = {"wait": False, "backoff": False, "guard": False}
+_p81_seen.clear()
+_p81_cfg.update({"profiles_auto_switch": False, "profiles": {}, "network_guard_enabled": True,
+                 "guard_allowed_ssids": "Campus-WiFi"})
+_proto.get_current_ssid = lambda: ""
+_proto.get_local_ips = lambda: []
+_proto.wait_network = lambda *a, **k: (_p81_flags.__setitem__("wait", True), True)[1]
+_proto.guard_allows = lambda *a, **k: (_p81_flags.__setitem__("guard", True), (True, ""))[1]
+_proto._set_backoff = lambda *a, **k: _p81_flags.__setitem__("backoff", True)
+_proto.run_once("periodic")
+check("v2.1.6.1 网络位置未知：直接跳过（不白等 60s、不记「校园网不可达」、不进退避）",
+      _p81_flags == {"wait": False, "backoff": False, "guard": False}
+      and _p81_seen.get("last_error", "").startswith("网络位置未知"),
+      repr((_p81_flags, _p81_seen.get("last_error"))))
+
+# --- 现象 1 补齐：自动切方案开着、名字一直读不到 → 宁可跳过，也不拿旧方案后缀登录 ---
+_p81_order.clear()
+_p81_seen.clear()
+_p81_flags.update({"wait": False, "backoff": False, "guard": False})
+_p81_cfg.update({"profiles_auto_switch": True, "profiles": {"宿舍": {}},
+                 "network_guard_enabled": False, "active_profile": "家"})
+_proto.SSID_WAIT_MAX_SEC = 0.02          # 真跑等名字，但把时间压到毫秒级
+_proto.get_current_ssid = lambda: ""
+_proto.get_local_ips = lambda: ["192.168.1.20"]   # 有 IP 也不许拿旧方案去认证
+_proto.run_once("periodic")
+check("v2.1.6.1 自动切方案 + 名字读不到：跳过本次（不用旧方案后缀登录，也不白等 / 不退避）",
+      not any(x[0] == "login" for x in _p81_order)
+      and _p81_flags == {"wait": False, "backoff": False, "guard": False}
+      and _p81_seen.get("last_error", "").startswith("无法确定配置方案"),
+      repr((_p81_order, _p81_flags, _p81_seen.get("last_error"))))
+
+# --- 启动路径不再重复等一遍（_startup_trigger 已经等过，否则 3+20+20 ≈ 43 秒）---
+_p81_order.clear()
+_p81_seen.clear()
+_p81_seq[:] = []
+_p81_ssid_calls = []
+
+
+def _ssid_p81_once():
+    _p81_ssid_calls.append(1)
+    return ""
+
+
+_proto.get_current_ssid = _ssid_p81_once
+_proto.run_once("startup")
+check("v2.1.6.1 启动路径不再重复等 Wi-Fi 名（只读一次就按「判不出方案」跳过）",
+      len(_p81_ssid_calls) == 1 and not any(x[0] == "login" for x in _p81_order)
+      and _p81_seen.get("last_error", "").startswith("无法确定配置方案"),
+      repr((len(_p81_ssid_calls), _p81_order, _p81_seen.get("last_error"))))
+
+# --- 手动「立即登录」不在这里等名字 ---
+_p81_order.clear()
+_p81_seq[:] = [""]
+_p81_cfg.update({"profiles_auto_switch": True, "profiles": {"宿舍": {}},
+                 "network_guard_enabled": False})
+_proto.get_current_ssid = _ssid_p81
+_proto.get_local_ips = lambda: []
+_proto.run_once("manual")
+check("v2.1.6.1 手动检查不卡在等 Wi-Fi 名（按用户操作立即执行）",
+      [x[0] for x in _p81_order] == ["ssid", "login"],
+      repr(_p81_order))
+for _k81, _v81 in _p81_saved.items():
+    setattr(_proto, _k81, _v81)
+
+# --- 停止信号 / 抢锁状态（服务停止时不再白跑一次检查；网络变化触发不因锁忙而丢）---
+_s81_stop_saved = getattr(_proto, "_STOP_EVENT", None)
+try:
+    _proto._STOP_EVENT = None
+    _s81_stop_none = _proto._stop_requested()
+    _s81_ev = threading.Event()
+    _proto._STOP_EVENT = _s81_ev
+    _s81_stop_idle = _proto._stop_requested()
+    _s81_ev.set()
+    _s81_stop_set = _proto._stop_requested()
+finally:
+    _proto._STOP_EVENT = _s81_stop_saved
+check("v2.1.6.1 停止信号：没注入 / 没置位都不算停，置位才算停（停止时不再白跑一次检查）",
+      _s81_stop_none is False and _s81_stop_idle is False and _s81_stop_set is True,
+      repr((_s81_stop_none, _s81_stop_idle, _s81_stop_set)))
+_s81_state_backup = dict(svc.STATE)
+try:
+    with svc.STATE_LOCK:
+        svc.STATE["login_in_progress"] = True
+    _s81_busy = svc._check_in_progress()
+    with svc.STATE_LOCK:
+        svc.STATE["login_in_progress"] = False
+    _s81_idle = svc._check_in_progress()
+finally:
+    svc.STATE.clear()
+    svc.STATE.update(_s81_state_backup)
+check("v2.1.6.1 网络变化触发前先看有没有检查在跑（有界等锁，不丢触发）",
+      _s81_busy is True and _s81_idle is False, repr((_s81_busy, _s81_idle)))
+
+# --- 现象 4：可达日志文案 + metrics 新老格式兼容 ---
+check("v2.1.6.1 「网络已可达」文案同时给出总等待与末次握手（旧文案 0.02s 会误读）",
+      _proto._reachable_log_text(12, 22.1, 0.02)
+      == "网络已可达（第 12 次尝试，共等 22.1s，末次握手 0.02s）",
+      _proto._reachable_log_text(12, 22.1, 0.02))
+_ev81 = _mx.parse_log_lines([
+    "[2026-12-06 19:37:41] [INFO] 开始检查 (reason=startup)",
+    "[2026-12-06 19:37:41] [INFO] 网络已可达（第 12 次尝试，共等 22.1s，末次握手 0.02s）",
+    "[2026-12-06 19:37:41] [INFO] 已在线，无需登录",
+    "[2026-12-06 20:00:00] [INFO] 开始检查 (reason=periodic)",
+    "[2026-12-06 20:00:00] [INFO] 网络已可达（第 3 次尝试，耗时 0.5s）",
+    "[2026-12-06 20:00:00] [INFO] 已在线，无需登录",
+    "[2026-12-06 20:10:00] [INFO] 开始检查 (reason=periodic)",
+    "[2026-12-06 20:10:00] [WARNING] 网络位置未知（Wi-Fi 名与本机地址都读不到），跳过本次检查；不计失败、不进退避",
+])
+_c81 = _mx.group_cycles(_ev81)
+check("v2.1.6.1 metrics：新文案解析出「第几次 + 末次握手」，老文案照旧（升级前的日志不断档）",
+      (_c81[0]["attempts"], _c81[0]["reach_sec"]) == (12, 0.02)
+      and (_c81[1]["attempts"], _c81[1]["reach_sec"]) == (3, 0.5),
+      repr([(c["attempts"], c["reach_sec"]) for c in _c81]))
+check("v2.1.6.1 metrics：网络位置未知算 skip（不计入在线率分母）",
+      _c81[2]["outcome"] == _mx.OUTCOME_SKIP, _c81[2]["outcome"])
 
 # ---- v2.1.1.0：Wi-Fi 名清单（配置页「当前 SSID + 点一下就填」）----
 check("v2.1.1.0 Wi-Fi 清单：`标签 : 名字` 取右半边（中英文 netsh 都能认）",
@@ -5688,7 +5978,7 @@ for _rel in ("password.txt", "config.json", "logs/campus_login.log",
 import version
 iss = pathlib.Path("packaging/setup.iss").read_text(encoding="utf-8", errors="replace")
 check("版本一致 version.py vs setup.iss", ('#define MyAppVersion "%s"' % version.VERSION) in iss)
-check("版本 = 2.1.6.0", version.VERSION == "2.1.6.0", version.VERSION)
+check("版本 = 2.1.6.1", version.VERSION == "2.1.6.1", version.VERSION)
 check("v2.1.0.0 代号跟着版本线走（2.1 = Vega 织女星，且 setup.iss 同步）",
       version.VERSION.startswith("2.1.") and version.CODENAME == "Vega"
       and version.CODENAME_CN == "织女星" and '#define MyAppCodename "Vega"' in iss,

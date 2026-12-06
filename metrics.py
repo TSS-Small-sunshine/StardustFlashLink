@@ -32,7 +32,13 @@ MAX_DAYS = 30
 LATENCY_TIMEOUT = 3.0
 
 _TS_RE = re.compile(r"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]\s*\[(\w+)\]\s?(.*)$")
-_ATTEMPT_RE = re.compile(r"网络已可达（第 (\d+) 次尝试(?:，耗时 ([\d.]+)s)?）")
+# v2.1.6.1（issue #81 / 现象 4）：「网络已可达」行新增「共等 Xs，末次握手 Ys」，
+# 同时必须继续认老格式「第 N 次尝试，耗时 Xs」（升级前写下的日志照常解析 ✓）。
+_ATTEMPT_RE = re.compile(
+    r"网络已可达（第 (?P<n>\d+) 次尝试"
+    r"(?:，耗时 (?P<handshake>[\d.]+)s"
+    r"|，共等 [\d.]+s，末次握手 (?P<handshake2>[\d.]+)s)?）"
+)
 
 CYCLE_START = "开始检查 (reason="
 EV_ONLINE = "已在线，无需登录"
@@ -42,7 +48,9 @@ EV_UNREACHABLE = "仍不可达"
 EV_REACHABLE = "网络已可达（第 "
 # 「不该算进在线率分母」的跳过类事件（v2.x 维护 / 审计 C-12）：
 # 以前漏了「账号未设置」—— 新装机每个周期都记一条 unknown 并计入分母，在线率恒 0%。
-EV_SKIP = ("网络位置不在白名单", "密码未设置，跳过登录", "账号未设置")
+# v2.1.6.1（issue #81 / 现象 2）：网络位置未知（Wi-Fi 名与本机地址都读不到）时跳过，
+# 也不该算进在线率分母 —— 与其它 skip 同口径。
+EV_SKIP = ("网络位置不在白名单", "网络位置未知", "密码未设置，跳过登录", "账号未设置")
 
 OUTCOME_ONLINE = "online"
 OUTCOME_RELOGIN = "relogin"
@@ -138,12 +146,15 @@ def group_cycles(events):
             m = _ATTEMPT_RE.search(text)
             if m:
                 try:
-                    cur["attempts"] = int(m.group(1))
+                    cur["attempts"] = int(m.group("n"))
                 except (TypeError, ValueError):
                     pass
-                if m.group(2):
+                # 新格式拆出「总等待」与「末次握手」，老格式只有握手耗时 —— 统一取握手耗时
+                # （面板「平均 N 次尝试可达 · X ms」里的 X 一直是握手延迟，语义不变 ✓）。
+                _handshake = m.group("handshake") or m.group("handshake2")
+                if _handshake:
                     try:
-                        cur["reach_sec"] = float(m.group(2))
+                        cur["reach_sec"] = float(_handshake)
                     except ValueError:
                         pass
         elif any(text.startswith(p) for p in EV_SKIP):
