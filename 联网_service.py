@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 """
-联网_service.py — 星尘闪连 (Stardust Flash Link) — Dr.COM 校园网自动登录（Web UI 配置版 v2.1.7.1）
+联网_service.py — 星尘闪连 (Stardust Flash Link) — Dr.COM 校园网自动登录（Web UI 配置版 v2.1.8.0）
 
 架构
     主线程：阻塞在 ThreadingHTTPServer 上，提供 Web UI 与 REST API。
@@ -344,9 +344,14 @@ LOG_ROTATE_BACKUPS = 3
 _file_handler = RotatingFileHandler(
     LOG_FILE, maxBytes=LOG_ROTATE_MAX_BYTES, backupCount=LOG_ROTATE_BACKUPS, encoding="utf-8"
 )
-_file_handler.setFormatter(
-    logging.Formatter("[%(asctime)s] [%(levelname)s] %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
-)
+# v2.1.8.0（issue #93 ⑥ / PR-B）：日志行格式 v2 —— **毫秒 + 线程名**。
+# 为什么：四条线程（startup-trigger / periodic-check / auto-update / Web 请求）写的是同一条流，
+# 旧格式只有秒、也没有线程，同一秒内的多行无法排序、无法归因到触发源 ✗。
+# 读端（metrics._TS_RE）在 v2.1.7.1 的 PR-A 里已经先兼容 v1/v2 —— 所以这里改写端不会让面板统计归零 ✓。
+# 注意：%(msecs)03d 必须和 %(asctime)s 一起用（datefmt 里 %f 在 logging 中不生效）。
+LOG_FORMAT = "[%(asctime)s.%(msecs)03d] [%(levelname)s] [thread: %(threadName)s] %(message)s"
+LOG_DATEFMT = "%Y-%m-%d %H:%M:%S"
+_file_handler.setFormatter(logging.Formatter(LOG_FORMAT, datefmt=LOG_DATEFMT))
 logger.addHandler(_file_handler)
 
 

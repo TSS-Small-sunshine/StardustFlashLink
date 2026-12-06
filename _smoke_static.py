@@ -453,6 +453,49 @@ check("v2.1.7.1 日志格式 v2 读端：v1 消息以 [ 开头也不会被误吃
       _v1_bracket["thread"] is None and _v1_bracket["text"] == "[AUTO] 方括号开头的旧消息",
       repr(_v1_bracket))
 
+# ---- v2.1.8.0（issue #93 ⑥ / PR-B）：写端 Formatter 切到 v2，并与读端端到端对上 ----
+import io as _io_b  # noqa: E402
+import logging as _logging_b  # noqa: E402
+import threading as _th_b  # noqa: E402
+_v2_fmt = _logging_b.Formatter(svc.LOG_FORMAT, datefmt=svc.LOG_DATEFMT)
+_v2_buf = _io_b.StringIO()
+_v2_handler = _logging_b.StreamHandler(_v2_buf)
+_v2_handler.setFormatter(_v2_fmt)
+_v2_logger = _logging_b.getLogger("smoke_v2_writer")
+for _x in list(_v2_logger.handlers):
+    _v2_logger.removeHandler(_x)
+_v2_logger.addHandler(_v2_handler)
+_v2_logger.setLevel(_logging_b.INFO)
+_v2_logger.propagate = False
+
+
+def _emit_v2(msg):
+    _v2_logger.info(msg)
+
+
+_t_v21 = _th_b.Thread(target=_emit_v2, args=("开始检查 (reason=startup)",), name="startup-trigger")
+_t_v22 = _th_b.Thread(target=_emit_v2, args=("开始检查 (reason=periodic)",), name="periodic-check")
+_t_v21.start()
+_t_v21.join()
+_t_v22.start()
+_t_v22.join()
+_emit_v2("网络已可达（第 2 次尝试，耗时 0.02s）")
+_emit_v2("登录成功: Portal协议认证成功！")
+_v2_written = _v2_buf.getvalue().splitlines()
+check("v2.1.8.0 日志格式 v2 写端：每行带毫秒 + [thread: 线程名]（同一秒内可排序 / 可归因）",
+      len(_v2_written) == 4
+      and all(re.match(r"^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\] \[(INFO|WARNING|ERROR|DEBUG|CRITICAL)\] \[thread: [^\]]+\] .+$", _l) for _l in _v2_written),
+      repr(_v2_written[:1]))
+_v2_events2 = _mx.parse_log_lines(_v2_written)
+check("v2.1.8.0 日志格式 v2：线程名能区分 startup-trigger / periodic-check（归因到触发源）",
+      [e["thread"] for e in _v2_events2[:2]] == ["startup-trigger", "periodic-check"],
+      repr([e["thread"] for e in _v2_events2]))
+_v2_e2e = _mx.summarize(_mx.group_cycles(_v2_events2),
+                        _mx._parse_ts(_v2_events2[0]["ts"]), days=7)
+check("v2.1.8.0 日志格式 v2 写读端到端：写出的行面板统计照常（2 次检查 / 1 次重登 / 2 次尝试）",
+      (_v2_e2e["checks"], _v2_e2e["relogin"], _v2_e2e["avg_attempts"]) == (2, 1, 2.0),
+      repr((_v2_e2e["checks"], _v2_e2e["relogin"], _v2_e2e["avg_attempts"])))
+
 # ---- v2.0.8.1：安装器中止回滚 → 「半新半旧」→ 服务起不来（真机 2026-09-28 实测）----
 # installer-silent.log：
 #   09:25:48.922  DeleteFile: The existing file appears to be in use (5). Retrying.
@@ -6260,7 +6303,7 @@ for _rel in ("password.txt", "config.json", "logs/campus_login.log",
 import version
 iss = pathlib.Path("packaging/setup.iss").read_text(encoding="utf-8", errors="replace")
 check("版本一致 version.py vs setup.iss", ('#define MyAppVersion "%s"' % version.VERSION) in iss)
-check("版本 = 2.1.7.1", version.VERSION == "2.1.7.1", version.VERSION)
+check("版本 = 2.1.8.0", version.VERSION == "2.1.8.0", version.VERSION)
 check("v2.1.0.0 代号跟着版本线走（2.1 = Vega 织女星，且 setup.iss 同步）",
       version.VERSION.startswith("2.1.") and version.CODENAME == "Vega"
       and version.CODENAME_CN == "织女星" and '#define MyAppCodename "Vega"' in iss,
