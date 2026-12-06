@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 """
-联网_service.py — 星尘闪连 (Stardust Flash Link) — Dr.COM 校园网自动登录（Web UI 配置版 v2.1.6.0）
+联网_service.py — 星尘闪连 (Stardust Flash Link) — Dr.COM 校园网自动登录（Web UI 配置版 v2.1.6.1）
 
 架构
     主线程：阻塞在 ThreadingHTTPServer 上，提供 Web UI 与 REST API。
@@ -670,6 +670,12 @@ def _consume_expired_backoff():
     return True
 
 
+def _check_in_progress():
+    """是否有检查正持着 RUN_LOCK 在跑（启动 / 手动 / 上一轮周期）。"""
+    with STATE_LOCK:
+        return bool(STATE.get("login_in_progress"))
+
+
 # ============================================================
 # 网络操作 / run_once 已迁移到 protocol.py（v2.0.2 解耦）
 # ============================================================
@@ -740,16 +746,83 @@ else:
 # ============================================================
 # 后台线程
 # ============================================================
+# —— v2.1.6.1（issue #81 / 现象 1、2）：启动首次检查不再「死等 3 秒就查」——
+# 真机证据（2026-12-06 19:37）：服务启动后的 3 秒里 WLAN 常常还没连上 ——
+#   ① SSID 读不到 → protocol.run_once 跳过「按 Wi-Fi 自动切方案」→ 沿用上一个方案的
+#      账号后缀去认证（用户实测：从家回宿舍，用「家」方案的后缀登录成功 ✗）；
+#   ② 守卫同时 fail-open 放行 → 白等 network_wait_timeout（默认 60s）→ 记一次
+#      「校园网不可达」+ 进退避（用户感知：「回家它还在一直加载」✗）。
+# 现在：3 秒宽限后按需**有界等待 Wi-Fi 名就绪**（每 2 秒探一次；上限取
+# network_wait_timeout_sec 的子预算并封顶 20 秒），拿到名字再跑首次检查。
+STARTUP_GRACE_SEC = 3            # 原语义不变：让 Web server 先起来
+STARTUP_SSID_PROBE_SEC = 2       # 每 2 秒探一次 Wi-Fi 名（netsh 要起进程，别太密）
+STARTUP_SSID_WAIT_MAX_SEC = 20   # 启动路径等名字的子预算（network_wait_timeout_sec 默认 60）
+
+
+def _ssid_matters_for_check(cfg):
+    """这次检查值不值得先等 Wi-Fi 名就绪（纯逻辑，只看配置）。
+
+    只有两种情况需要 Wi-Fi 名：
+      ① 开了「按 Wi-Fi 自动切方案」且有方案 —— 名字决定用哪个账号 / 后缀；
+      ② 守卫开着且白名单里有 Wi-Fi 名 —— 名字决定拦不拦。
+    其它情况（守卫只按网段 / 两个功能都没开）读不到名字也不影响结论，
+    不必为了等它把首次登录拖慢 ✗。
+    """
+    if cfg.get("profiles_auto_switch") and cfg.get("profiles"):
+        return True
+    return bool(cfg.get("network_guard_enabled")
+                and _protocol_mod._split_csv(cfg.get("guard_allowed_ssids")))
+
+
+def _wait_ssid_ready(budget_sec):
+    """启动路径上有界等 Wi-Fi 名就绪。返回 True = 拿到名字。
+
+    可被 STOP_EVENT 打断（服务正在停止时不拖住退出）；netsh 偶发失败只当没读到，
+    不让启动触发线程死掉。
+    """
+    try:
+        deadline = time.monotonic() + max(0.0, float(budget_sec))
+    except (TypeError, ValueError):
+        deadline = time.monotonic()
+    while not STOP_EVENT.is_set():
+        try:
+            if _protocol_mod.get_current_ssid():
+                return True
+        except Exception:  # noqa: BLE001 —— 探测失败不该让启动触发线程死
+            pass
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return False
+        if STOP_EVENT.wait(min(STARTUP_SSID_PROBE_SEC, remaining)):
+            return False
+    return False
+
+
 def _startup_trigger():
     """启动后稍等几秒再跑首次检查（让 Web server 先就绪 + 网络稳定）。
 
     v2.0.2：包一层 try/except，避免 run_once 抛异常时 daemon 线程静默死亡
     （之前的写法如果 _load_config 或 run_once 出错，整个启动触发就废了，
     只能靠 run_periodic 的 30min interval 救场 —— 用户感知为「自启动不触发」）。
+    v2.1.6.1（issue #81）：见上面常量注释 —— 先按需有界等 Wi-Fi 名，再跑首次检查。
     """
-    if STOP_EVENT.wait(3):
+    if STOP_EVENT.wait(STARTUP_GRACE_SEC):
         return
     try:
+        cfg = _load_config()
+        if _ssid_matters_for_check(cfg):
+            try:
+                timeout = int(cfg.get("network_wait_timeout_sec") or 60)
+            except (TypeError, ValueError):
+                timeout = 60
+            budget = min(STARTUP_SSID_WAIT_MAX_SEC, max(0, timeout))
+            if _wait_ssid_ready(budget):
+                logger.info("启动检查前已等到 Wi-Fi 名（最多等 %ss），按当前网络判定方案 / 守卫", budget)
+            elif STOP_EVENT.is_set():
+                return               # 正在停止：不要再跑一次检查，否则会留下假失败 + 退避 ✗
+            else:
+                logger.warning("启动后等 %ss 仍读不到 Wi-Fi 名：本次会按「判不出方案 / 位置未知」"
+                               "跳过，不记失败、不进退避；名字就绪后会自动补一次检查", budget)
         run_once("startup")
     except Exception as exc:  # noqa: BLE001
         logger.exception("startup trigger 未捕获异常: %s", exc)
@@ -768,6 +841,8 @@ PERIODIC_ERROR_BACKOFF_SEC = 60
 #   - 地址变了 / Wi-Fi 名变了 → **立刻**检查（不退避语义、不动周期 ✓）
 NETWATCH_TICK_SEC = 5
 NETWATCH_SSID_EVERY_TICKS = 12
+# v2.1.6.1（issue #81 复核）：网络变化触发时若别的检查正持 RUN_LOCK，最多再等这么多跳（约 30s）
+NETWATCH_LOCK_RETRY_TICKS = 6
 
 
 class NetworkWatcher:
@@ -781,18 +856,30 @@ class NetworkWatcher:
         self.ssid = None
 
     def observe_address(self, address):
-        """看主用地址变没变 → `(要立刻检查吗, 原因说明)` ✓。"""
+        """看主用地址变没变 → `(要立刻检查吗, 原因说明)` ✓。
+
+        v2.1.6.1（issue #81 / 现象 3）：空读**不覆盖记忆**（与 observe_ssid 同口径）——
+        旧实现某次 `primary_local_ip()` 瞬时返回 "" 会把记住的真实地址清成 ""，
+        下一跳拿回同一个地址就被判成「刚连上网」→ 必然多触发一次检查 ✗。
+        真机证据：14 分钟里 7 次「（无）→ 同一个地址」的假网络变化。
+        """
+        if not address:
+            return False, ""            # 读不到地址就不乱判 ✓（不覆盖记忆 ✓）
         previous = self.address
         if previous == address:
             return False, ""
         self.address = address
         # 只有「拿到了地址」才算刚连上网 ✓；断网（变成空）不折腾（真查也会被守卫拦住 ✓）
-        if address and address != previous:
-            return True, "本机地址 {} → {}".format(previous or "（无）", address)
-        return False, ""
+        return True, "本机地址 {} → {}".format(previous or "（无）", address)
 
     def observe_ssid(self, ssid):
-        """看 Wi-Fi 名变没变（= 换场景 ✓）→ `(要立刻检查吗, 原因说明)` ✓。"""
+        """看 Wi-Fi 名变没变（= 换场景 ✓）→ `(要立刻检查吗, 原因说明)` ✓。
+
+        v2.1.6.1（issue #81 复核）：**第一次探到名字也要触发一次** ——
+        旧注释假设「启动那次已经查过」，但启动检查在 WLAN 就绪前跑时可能判不出位置 /
+        方案而被跳过 ✗；此时「名字终于就绪」是唯一能把那次检查补回来的事件，
+        否则要干等一个周期（默认 30 分钟）✗。watcher 整个线程一份 → 每线程只发生一次 ✓。
+        """
         if not ssid:
             return False, ""            # 读不到名字就不乱判 ✓（与守卫的 fail-open 同口径 ✓）
         previous = self.ssid
@@ -800,7 +887,7 @@ class NetworkWatcher:
             return False, ""
         self.ssid = ssid
         if previous is None:
-            return False, ""            # 第一次探到名字不算「换场景」✓（启动那次已经查过 ✓）
+            return True, "Wi-Fi 名首次就绪（{}）".format(ssid)
         return True, "Wi-Fi {} → {}".format(previous, ssid)
 
 
@@ -842,6 +929,11 @@ def run_periodic():
     现在记一条 ERROR（带 traceback）+ 停 60 秒继续 —— 线程必须活着 ✓，也不刷屏 ✓。
     """
     logger.info("周期自检线程启动")
+    # v2.1.6.1（issue #81 / 现象 3）：整个线程只建一个 watcher —— 旧写法每轮都 new 一个、
+    # 又拿可能为空的当前地址重新播种 →「（无）→ 真实地址」被反复判成网络变化，
+    # 真机 14 分钟里多查了 7 次（配置间隔 30 分钟）。播种只做一次，且空串不覆盖记忆。
+    watcher = NetworkWatcher()
+    watcher_seeded = False
     while not STOP_EVENT.is_set():
         try:
             cfg = _load_config()
@@ -863,8 +955,17 @@ def run_periodic():
 
             # —— v2.1.1.0：长等待拆成小步，边走边看网络变化 ✓ ——
             # （原来是 STOP_EVENT.wait(wait_sec) 一口气睡完，最长 60 分钟 ✗）
-            watcher = NetworkWatcher()
-            watcher.address = _protocol_mod.primary_local_ip(cfg["host"], cfg.get("port", 80))
+            if not watcher_seeded:
+                _seed_addr = _protocol_mod.primary_local_ip(cfg["host"], cfg.get("port", 80))
+                if _seed_addr:
+                    watcher.address = _seed_addr
+                # 播种时如果名字已经读得到，就别让「首次就绪」再触发一次多余检查 ✓；
+                # 读不到（开机早期）就留 None，等名字就绪时补一次 —— 见 observe_ssid 注释。
+                try:
+                    watcher.ssid = _protocol_mod.get_current_ssid()
+                except Exception:  # noqa: BLE001 —— 探测失败不影响周期线程
+                    watcher.ssid = None
+                watcher_seeded = True
             remaining = float(wait_sec)
             tick_index = 0
             net_change = ""
@@ -891,6 +992,14 @@ def run_periodic():
                     last_net_change_at=datetime.now().isoformat(timespec="seconds"),
                     last_net_change_why=net_change,
                 )
+                # v2.1.6.1（issue #81 复核）：别的检查可能正持着 RUN_LOCK（启动 / 手动 / 上一轮），
+                # 这时 run_once 会被「已有检查在进行中，跳过本次」丢掉，这次网络变化就再也没人补 ✗
+                # → 有界等锁释放（最多 NETWATCH_LOCK_RETRY_TICKS 跳）再查。
+                for _ in range(NETWATCH_LOCK_RETRY_TICKS):
+                    if not _check_in_progress():
+                        break
+                    if STOP_EVENT.wait(NETWATCH_TICK_SEC):
+                        return
                 # reason 带 netwatch 前缀：日志里一眼能看出这次是「变化触发的」✓
                 run_once("netwatch")
                 _consume_expired_backoff()   # v2.1.3.17：见函数注释（治 5 秒一轮空转）

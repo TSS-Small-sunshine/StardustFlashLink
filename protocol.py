@@ -140,6 +140,26 @@ def _interruptible_wait(seconds):
     return False
 
 
+def _stop_requested():
+    """服务是否正在停止（STOP_EVENT 未注入时按「没停」处理，便于单测）。"""
+    ev = globals().get("_STOP_EVENT")
+    try:
+        return bool(ev is not None and ev.is_set())
+    except AttributeError:
+        return False
+
+
+def _reachable_log_text(attempt, total_sec, handshake_sec):
+    """「网络已可达」成功行的文案（v2.1.6.1 起带总等待时长）。
+
+    旧文案只写「耗时 0.02s」（末次握手）—— 真机日志「第 12 次尝试，耗时 0.02s」
+    实际已经等了 22 秒，排障时极易误读 ✗。现在把两者都写出来；metrics 的
+    `_ATTEMPT_RE` 同时认新老两种格式（老日志照常解析 ✓）。
+    """
+    return "网络已可达（第 {} 次尝试，共等 {:.1f}s，末次握手 {:.2f}s）".format(
+        attempt, max(0.0, float(total_sec)), max(0.0, float(handshake_sec)))
+
+
 def wait_network(host, port, timeout):
     """每 2s 探测 host:port，最多 timeout 秒。返回 bool。
 
@@ -150,7 +170,8 @@ def wait_network(host, port, timeout):
     记一条，失败行照旧（排障要看）。
     """
     _log("等待网络 %s:%s 可用（最长 %ss）...", host, port, timeout)
-    deadline = time.time() + timeout
+    t_start = time.time()
+    deadline = t_start + timeout
     attempt = 0
     while time.time() < deadline:
         if globals().get("_STOP_EVENT") is not None and _STOP_EVENT.is_set():
@@ -162,7 +183,7 @@ def wait_network(host, port, timeout):
             with socket.create_connection((host, port), timeout=3):
                 # v2.0.8.0：「连接质量」面板靠这行算「平均可达耗时」（老日志没有这个字段，
                 # 解析器要能容忍 —— 见 metrics.py 的 _ATTEMPT_RE）
-                _log("网络已可达（第 %s 次尝试，耗时 %.2fs）", attempt, time.time() - t0)
+                _log(_reachable_log_text(attempt, time.time() - t_start, time.time() - t0))
                 return True
         except OSError as exc:
             if attempt <= 3 or attempt % 10 == 0:
@@ -523,8 +544,10 @@ def login(host, account, suffix, password, wlan_user_ip, wlan_user_mac,
 #
 # 目的：笔记本带回家 / 连热点时不要白跑认证。只在「当前 Wi-Fi 名命中 SSID 白名单」**或**
 # 「本机 IP 落在允许的网段」时才真正执行检查。
-# 判定原则：**fail-open** —— 两个白名单都没配、或压根读不到 Wi-Fi 名/IP 时一律放行。
-# 对一个"自动登录"工具来说，宁可多试一次，也不能因为读不到 Wi-Fi 名就静默不干活。
+# 判定原则：**fail-open** —— 两个白名单都没配时一律放行。
+# v2.1.6.1（issue #81）：Wi-Fi 名与 IP **都**读不到时不再由这里直接放行 ——
+# 调用方（run_once）会先判「网络位置未知」并跳过本轮（不白等、不记失败、不退避），
+# 避免在家开机时 fail-open 放行后又白等 network_wait_timeout。纯函数本身保留 fail-open 语义（单测用）。
 # 判定逻辑做成纯函数（guard_allows），方便单测。
 # ============================================================
 def _split_csv(value):
@@ -653,8 +676,30 @@ def guard_allows(cfg, ssid, ips):
             except ValueError:
                 continue                   # 配置里写了非法网段时已在 _validate_config 拦下
     if not ssid and not ips:
+        # 纯逻辑层面的 fail-open；生产路径上 run_once 会先判「网络位置未知」并跳过本轮
+        # （见 v2.1.6.1 注释），所以这里只对单测 / 其它调用方生效 ✓
         return True, ""                    # 判断信息一个都没有 → fail-open
     return False, "不在校园网（SSID / 网段都不在白名单里）"
+
+
+# v2.1.6.1（issue #81 / 现象 1）：按 Wi-Fi 自动切方案时，「SSID 读不到」= 还分不清在哪个网 ——
+# 直接跑会沿用上一个方案的账号后缀去认证（用户实测：从家回宿舍，用「家」方案的后缀登录成功 ✗）。
+# 真机证据：启动那次检查在 WLAN 就绪前就开跑，直到 60 秒后周期线程才第一次探到 Wi-Fi 名。
+SSID_WAIT_MAX_SEC = 20      # 等 Wi-Fi 名的上限（秒）；真正要等的是「网络刚连上、名字还没出来」
+SSID_WAIT_PROBE_SEC = 2     # 每 2 秒探一次（netsh 要起进程，别太密）
+
+
+def _wait_ssid(timeout_sec):
+    """有界等 Wi-Fi 名就绪（可被停止信号打断）。返回 SSID 或 None。"""
+    # 用 monotonic：WAIT 期间若系统对时回拨，time.time() 会把「20 秒」拉长成几分钟 ✗。
+    deadline = time.monotonic() + max(0.0, float(timeout_sec))
+    while True:
+        ssid = get_current_ssid()
+        if ssid:
+            return ssid
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or _interruptible_wait(min(SSID_WAIT_PROBE_SEC, remaining)):
+            return None
 
 
 # ============================================================
@@ -685,6 +730,36 @@ def run_once(reason):
             # 1.5 网络位置守卫（v2.0.5.0）：不在校园网就跳过本次，省掉无谓的认证请求。
             # 注意：这里**不算失败**，所以不调 _set_backoff（不会拉长退避）。
             _ssid = get_current_ssid()
+            # v2.1.6.1（issue #81 / 现象 1）：「按 Wi-Fi 自动切方案」且当前读不到名字时，
+            # 有界等一会儿再判 —— 否则会拿上一个方案的账号后缀去认证 ✗。
+            #   · startup：启动触发线程（_startup_trigger）已经按需等过一次，这里不再重复等
+            #     （否则 3+20 与 20 两段叠加 ≈43 秒，还会占着 RUN_LOCK 让网络变化触发被丢掉 ✗）；
+            #   · manual：用户点「立即登录」是有意为之，不能让他点完还卡 20 秒 ✗；
+            #   · periodic / netwatch：网络刚变时名字可能晚到，先等再判 ✓。
+            _auto_switch_wanted = bool(_auto_profile is not None
+                                       and cfg.get("profiles_auto_switch")
+                                       and cfg.get("profiles"))
+            if not _ssid and _auto_switch_wanted and reason not in ("startup", "manual"):
+                try:
+                    _timeout = int(cfg.get("network_wait_timeout_sec") or 60)
+                except (TypeError, ValueError):
+                    _timeout = 60
+                _ssid_budget = min(SSID_WAIT_MAX_SEC, max(0, _timeout))
+                _ssid = _wait_ssid(_ssid_budget)
+                if _ssid:
+                    _log("已等到 Wi-Fi 名（%s）再继续检查，避免用错配置方案的账号后缀", _ssid)
+            if _stop_requested():
+                _log("等 Wi-Fi 名时收到停止信号，放弃本次检查")
+                return
+            if not _ssid and _auto_switch_wanted and reason != "manual":
+                # 等过仍读不到名字 → 分不清在哪个网、该用哪个方案。宁可这轮不查，
+                # 也不要用错账号后缀去认证 ✗（issue #81 期望）。不计失败、不进退避；
+                # Wi-Fi 名一就绪，周期线程的「首次就绪」事件会立刻补一次检查 ✓。
+                _log("无法确定配置方案（读不到 Wi-Fi 名），跳过本次检查；不计失败、不进退避",
+                     level=logging.WARNING)
+                _set_state(current_ssid=_ssid, network_reachable=None, online=None,
+                           last_error="无法确定配置方案（读不到 Wi-Fi 名）")
+                return
             # v2.0.9.0（B5）：先按当前 Wi-Fi 名看看要不要自动切方案 ——
             # **必须在守卫判定之前**，否则这次检查还按旧方案的白名单走 ✗。
             # 切完要重载 cfg（方案改的就是 host/interval/守卫这几个键）。
@@ -698,6 +773,20 @@ def run_once(reason):
                     _log("已按当前 Wi-Fi（%s）自动切换到配置方案「%s」", _ssid, _switched)
                     cfg = _load_config()
             _ips = get_local_ips()
+            # v2.1.6.1（issue #81 / 现象 2）：Wi-Fi 名与本机地址都读不到 = 网络位置未知。
+            # 旧行为：守卫 fail-open 放行 → wait_network 白等 network_wait_timeout（默认 60s）→
+            # 记一次「校园网不可达」+ 进退避（在家开机必然发生，用户感知「回家一直加载」✗）。
+            # 现在：位置未知就不猜 —— 本轮直接跳过，不计失败、不进退避（周期 / 网络变化会再来）。
+            # 手动「立即登录」不套这条：用户明确点了一次，就真去试一次（失败也会给出可读原因）✓。
+            if (not _ssid and not _ips and reason != "manual"
+                    and cfg.get("network_guard_enabled")
+                    and (_split_csv(cfg.get("guard_allowed_ssids"))
+                         or _split_csv(cfg.get("guard_allowed_subnets")))):
+                _log("网络位置未知（Wi-Fi 名与本机地址都读不到），跳过本次检查；不计失败、不进退避",
+                     level=logging.WARNING)
+                _set_state(current_ssid=_ssid, network_reachable=None, online=None,
+                           last_error="网络位置未知（读不到 Wi-Fi 名与本机地址）")
+                return
             _allowed, _why = guard_allows(cfg, _ssid, _ips)
             _set_state(current_ssid=_ssid, guard_allowed=_allowed)
             if not _allowed:
