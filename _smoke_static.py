@@ -812,8 +812,8 @@ def _runner_result(rc_lines):
 
 
 _rc_fail = _runner_result(["installer_rc=0", "service=RUNNING", "health=FAIL"])
-check("v2.0.10.0 收尾记录：health=FAIL → WARN + 中文原因",
-      "[WARN]" in _rc_fail and "HTTP 健康探测未通过" in _rc_fail, repr(_rc_fail[-140:]))
+check("v2.0.10.0 收尾记录：health=FAIL → WARNING + 中文原因（v2.1.7.0 起写标准等级名）",
+      "[WARNING]" in _rc_fail and "HTTP 健康探测未通过" in _rc_fail, repr(_rc_fail[-160:]))
 _rc_ok2 = _runner_result(["installer_rc=0", "service=RUNNING", "health=FAIL", "health=OK"])
 check("v2.0.10.0 收尾记录：先 FAIL 后 OK → 按最后一条判（重启后自己好了）",
       "[INFO]" in _rc_ok2 and "HTTP 健康探测通过" in _rc_ok2 and "未通过" not in _rc_ok2,
@@ -1150,6 +1150,129 @@ check("v2.0.12.0 前端接好（关于面板日志卡片 + 诊断包下载 + 两
       'id="log-list"' in src_web and 'href="/api/diagnostics"' in src_web
       and 'path == "/api/diagnostics"' in src_web and 'path == "/api/logs"' in src_web
       and "api_get_diagnostics(self)" in src_web)
+
+# ============================================================
+# v2.1.7.0（issue #93 第一批 P0）：日志采集面 / 轮转口径 / 判据埋点
+# ============================================================
+def _restore_v217(saved):
+    for _k, _v in saved.items():
+        if _v is None:
+            _wa.__dict__.pop(_k, None)
+        else:
+            _wa.__dict__[_k] = _v
+
+
+# —— ⑤ upgrade.log 等级词统一成 WARNING（面板「警告」筛选才看得见）——
+_wu_dir = tempfile.mkdtemp(prefix="drcom_warn_")
+_wu_au_saved = {k: au.__dict__.get(k) for k in ("LOG_DIR", "UPGRADE_LOG_FILE", "logger")}
+_wu_wa_saved = {k: _wa.__dict__.get(k) for k in ("LOG_DIR", "LOG_FILE")}
+au.LOG_DIR = _wu_dir
+au.UPGRADE_LOG_FILE = os.path.join(_wu_dir, "upgrade.log")
+au.logger = _au_logger
+au._log_upgrade("WARN", "升级看门狗：HTTP 健康探测未通过（合成样例）")
+_wa.LOG_DIR = _wu_dir
+_wa.LOG_FILE = os.path.join(_wu_dir, "upgrade.log")
+_wu_rows = _wa.api_get_log_tail(0, 50, "warning", "upgrade.log")
+_wu_text = "\n".join(_wu_rows.get("lines") or [])
+check("v2.1.7.0 ⑤：upgrade.log 写标准 [WARNING]，面板按「警告」筛选能取到升级失败类日志",
+      "[WARNING]" in _wu_text and "[WARN]" not in _wu_text, repr(_wu_rows.get("lines")))
+_restore_v217(_wu_wa_saved)
+for _k, _v in _wu_au_saved.items():
+    if _v is None:
+        au.__dict__.pop(_k, None)
+    else:
+        au.__dict__[_k] = _v
+
+# —— ① 日志页可切换文件（不带 name 仍是业务日志；未知名字拒绝）——
+_tmp_logs217 = tempfile.mkdtemp(prefix="drcom_v217_")
+pathlib.Path(os.path.join(_tmp_logs217, "campus_login.log")).write_text("业务日志第一行\n", encoding="utf-8")
+pathlib.Path(os.path.join(_tmp_logs217, "upgrade.log")).write_text(
+    "[2026-12-06 12:00:00] [WARNING] 升级流水第一行\n", encoding="utf-8")
+_v217_saved = {k: _wa.__dict__.get(k) for k in
+               ("LOG_DIR", "LOG_FILE", "UPGRADE_LOG_FILE", "_auto_update_mod")}
+_wa.LOG_DIR = _tmp_logs217
+_wa.LOG_FILE = os.path.join(_tmp_logs217, "campus_login.log")
+_wa.UPGRADE_LOG_FILE = os.path.join(_tmp_logs217, "upgrade.log")
+_wa._auto_update_mod = None      # 只走 LOCALAPPDATA 分支，别真去查登录会话
+_default_tail = _wa.api_get_log_tail(0, 10)
+_upgrade_tail = _wa.api_get_log_tail(0, 10, None, "upgrade.log")
+check("v2.1.7.0 ①：/api/log_tail 带 name 能取到其它日志（不带 name 仍是业务日志，I5 兼容）",
+      (_default_tail.get("name"), "业务日志第一行" in "\n".join(_default_tail.get("lines") or []))
+      == ("campus_login.log", True)
+      and (_upgrade_tail.get("name"), "升级流水第一行" in "\n".join(_upgrade_tail.get("lines") or []))
+      == ("upgrade.log", True),
+      repr((_default_tail.get("name"), _upgrade_tail.get("name"))))
+_unknown_217 = False
+try:
+    _wa.api_get_log_tail(0, 10, None, "../../etc/passwd")
+except ValueError:
+    _unknown_217 = True
+check("v2.1.7.0 ①：未知日志名抛 ValueError（路由层 400，不拼接用户输入路径）", _unknown_217)
+_dl_name217, _dl_data217 = _wa.api_get_log_download("upgrade.log")
+check("v2.1.7.0 ①：下载按所选日志名给（不再永远 campus_login_*）",
+      _dl_name217.startswith("upgrade_") and "升级流水第一行" in _dl_data217.decode("utf-8", "replace"),
+      repr(_dl_name217))
+_v217_page = pathlib.Path("web_api.py").read_text(encoding="utf-8")
+check("v2.1.7.0 ①：日志页有文件下拉 / 切换函数 / 下载带 name / 诊断包入口在工具栏",
+      'id="log-file"' in _v217_page and "function selectLogFile" in _v217_page
+      and "&name=" in _v217_page and "log_download' + (logFile" in _v217_page
+      and _v217_page.count('href="/api/diagnostics"') >= 1)
+
+# —— ② 托盘日志进入采集面（用户目录，不在 LOG_DIR）——
+_v217_local = os.path.join(tempfile.mkdtemp(prefix="drcom_v217_local_"), "DrcomAutoLogin")
+os.makedirs(_v217_local, exist_ok=True)
+pathlib.Path(os.path.join(_v217_local, "tray.log")).write_text("托盘日志第一行\n", encoding="utf-8")
+_old_localappdata = os.environ.get("LOCALAPPDATA")
+os.environ["LOCALAPPDATA"] = os.path.dirname(_v217_local)
+_names217 = [n for n, _p in _wa._log_paths()]
+_tray_tail = _wa.api_get_log_tail(0, 10, None, "tray.log")
+check("v2.1.7.0 ②：托盘日志（用户目录）进入日志清单且可查看（也会进诊断包）",
+      "tray.log" in _names217
+      and "托盘日志第一行" in "\n".join(_tray_tail.get("lines") or []),
+      repr(_names217))
+_wa.LOG_DIR = ""
+check("v2.1.7.0 ②：未注入 LOG_DIR 时 _log_paths() 返回空表（预览 / 前端挂载不 500）",
+      _wa._log_paths() == [])
+_wa.LOG_DIR = _tmp_logs217
+
+# —— ④ 轮转口径：提示从常量渲染 + installer 日志有上限 + 两处 NSSM 参数同步 ——
+_hints217 = _wa._rotate_hints()
+check("v2.1.7.0 ④：轮转提示从真实常量渲染（业务 / 升级 / 安装 / 托盘 / NSSM 全在）",
+      _hints217.get("campus_login.log") == "5 MB × 3"
+      and _hints217.get("upgrade.log") == "2 MB × 2"
+      and _hints217.get("installer-silent.log") == "1 MB × 1"
+      and "NSSM" in (_hints217.get("service_stdout.log") or "")
+      and _hints217.get("tray.log") == "1 MB × 1", repr(_hints217))
+_wa.LOG_ROTATE_MAX_BYTES = 7 * 1024 * 1024
+_wa.LOG_ROTATE_BACKUPS = 2
+check("v2.1.7.0 ④：改常量后提示文案跟着变（不再手抄一份会漂移的展示串）",
+      _wa._rotate_hints().get("campus_login.log") == "7 MB × 2")
+_wa.LOG_ROTATE_MAX_BYTES = 5 * 1024 * 1024
+_wa.LOG_ROTATE_BACKUPS = 3
+_inst217 = pathlib.Path("install.bat").read_text(encoding="utf-8", errors="replace")
+_iss217 = pathlib.Path("packaging/setup.iss").read_text(encoding="utf-8", errors="replace")
+check("v2.1.7.0 ④：install.bat 与 setup.iss 的 NSSM 轮转参数一致，且与 web_api 常量同步",
+      "AppRotateFiles 1" in _inst217 and "AppRotateBytes 1048576" in _inst217
+      and "AppRotateFiles 1" in _iss217 and "AppRotateBytes 1048576" in _iss217
+      and _wa.NSSM_LOG_MAX_BYTES == 1048576)
+_v217_au_saved = {k: au.__dict__.get(k) for k in ("LOG_DIR", "logger")}
+au.LOG_DIR = _tmp_logs217
+au.logger = _au_logger
+_big217 = os.path.join(_tmp_logs217, "installer-silent.log")
+pathlib.Path(_big217).write_bytes(b"x" * (au.INSTALLER_SILENT_MAX_BYTES + 1))
+_rot217 = au._rotate_installer_silent_log()
+check("v2.1.7.0 ④：installer-silent.log 超上限滚成 .1（不再无界增长）",
+      _rot217 is True and os.path.isfile(_big217 + ".1") and not os.path.isfile(_big217))
+for _k, _v in _v217_au_saved.items():
+    if _v is None:
+        au.__dict__.pop(_k, None)
+    else:
+        au.__dict__[_k] = _v
+if _old_localappdata is None:
+    os.environ.pop("LOCALAPPDATA", None)
+else:
+    os.environ["LOCALAPPDATA"] = _old_localappdata
+_restore_v217(_v217_saved)
 
 # ---- v2.0.13.0：Web 层加固（P3-6 / P3-7）----
 # 三件事：① CSP 等安全响应头（页面全内联，所以能收得很紧）；② JSON 端点请求体上限；
@@ -1711,6 +1834,25 @@ _proto.run_once("manual")
 check("v2.1.6.1 手动检查不卡在等 Wi-Fi 名（按用户操作立即执行）",
       [x[0] for x in _p81_order] == ["ssid", "login"],
       repr(_p81_order))
+
+# ---- v2.1.7.0（issue #93 ③）：每次检查固定打一行「判据实测值」 ----
+_logs217 = []
+_proto._log = lambda msg, *a, **k: _logs217.append(msg % a if a else msg)
+_proto.run_once("manual")
+check("v2.1.7.0 ③：每次检查都打「方案 / ssid / 本机IP / 守卫 / 退避」判据行（不用再从门户参数反推）",
+      any(l.startswith("检查判据：") and "方案=" in l and "ssid=" in l and "本机IP=" in l
+          and "守卫=" in l and "退避=" in l for l in _logs217),
+      repr(_logs217[-2:]))
+_logs217.clear()
+_p81_cfg.update({"network_guard_enabled": True, "guard_allowed_ssids": "Campus-WiFi",
+                 "profiles_auto_switch": False})
+_proto.get_current_ssid = lambda: ""
+_proto.get_local_ips = lambda: ["192.168.1.20"]
+_proto.guard_allows = lambda cfg, ssid, ips: (False, "不在校园网（SSID / 网段都不在白名单里）")
+_proto.run_once("periodic")
+check("v2.1.7.0 ③：守卫拦截时判据行写明原因",
+      any(l.startswith("检查判据：") and "守卫=拦截" in l and "不在校园网" in l for l in _logs217),
+      repr(_logs217[-2:]))
 for _k81, _v81 in _p81_saved.items():
     setattr(_proto, _k81, _v81)
 
@@ -4663,7 +4805,7 @@ check("维护 R5-E5：_do_update_now 在危险路径下按失败处理（state=e
       and "安装路径包含 cmd 特殊字符" in (_r5_state.get("update_last_error") or "")
       and not _r5_popen_calls
       and "安装路径包含 cmd 特殊字符" in _r5_e2e_log
-      and "[WARN]" in _r5_e2e_log,
+      and "[WARNING]" in _r5_e2e_log,
       repr((_r5_e2e_result, _r5_state.get("update_state"), _r5_popen_calls, _r5_e2e_log[-200:])))
 
 # —— J6：build.ps1 的版本号从 version.py 读取（不再维护第 6 份字面量副本）——
@@ -6055,7 +6197,7 @@ for _rel in ("password.txt", "config.json", "logs/campus_login.log",
 import version
 iss = pathlib.Path("packaging/setup.iss").read_text(encoding="utf-8", errors="replace")
 check("版本一致 version.py vs setup.iss", ('#define MyAppVersion "%s"' % version.VERSION) in iss)
-check("版本 = 2.1.6.2", version.VERSION == "2.1.6.2", version.VERSION)
+check("版本 = 2.1.7.0", version.VERSION == "2.1.7.0", version.VERSION)
 check("v2.1.0.0 代号跟着版本线走（2.1 = Vega 织女星，且 setup.iss 同步）",
       version.VERSION.startswith("2.1.") and version.CODENAME == "Vega"
       and version.CODENAME_CN == "织女星" and '#define MyAppCodename "Vega"' in iss,
