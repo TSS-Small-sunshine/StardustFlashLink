@@ -5,6 +5,31 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范。
 
+## v2.1.8.0 (feature) — 2026-12-07 · 代号 `Vega`（织女星）
+
+> 主题：**issue #93 ⑥ 的 PR-B —— 日志行格式 v2 正式落地**：每行带**毫秒 + 线程名**，同一秒内多行
+> 可排序、可归因到到底是哪条线程写的（`startup-trigger` / `periodic-check` / `auto-update` / Web 请求）。
+> 读端（`metrics._TS_RE`）在 v2.1.7.1 的 PR-A 里已经先兼容 v1/v2 → 本版换写端**不会**让面板统计归零 ✓。
+> 接口 / 配置结构 / 服务名 / 安装路径 / 升级链路全都没动 ✓。
+
+### 🧾 日志行格式 v2（毫秒 + 线程名）
+- 写端：`联网_service.py` 的 `logging.Formatter` 改为
+  `[YYYY-MM-DD HH:MM:SS.mmm] [LEVEL] [thread: 线程名] 消息`（`%(asctime)s.%(msecs)03d` + `%(threadName)s`）。
+- 读端：`metrics._TS_RE` 继续同时认 v1 / v2；面板日志页的等级筛选 / 关键字过滤 / 配色不受影响
+  （仍按行内 `[LEVEL]` 识别，线程段不参与等级判定）。
+- 旧日志：升级前写下的 v1 行照常解析、照常统计；轮转档 `.1`~`.3` 一起读，不断档。
+- 验证（行为级）：真起 Formatter → 两条不同线程名的线程各写一行 + 可达 / 登录成功 → 断言
+  ① 每行都匹配 v2 格式；② 线程名分别是 `startup-trigger` / `periodic-check`；③ `metrics` 端到端统计为
+  2 次检查 / 1 次重登 / 2 次尝试。本机真机抽样（真实 `svc.logger` 写盘后读回）：
+  `[2026-12-07 06:15:11.852] [INFO] [thread: startup-trigger] 开始检查 (reason=startup)`。
+- 兼容性说明：日志是**文本契约**，但 v2 只在行首加毫秒与线程段，消息正文不变；按「消息内容」匹配的解析
+  （metrics 的 `_ATTEMPT_RE` / 事件前缀 / 守卫 skip 判定）全部继续命中 ✓。
+
+### ✅ 验证
+- 静态冒烟：**754 / 754**（基线 751，+3：写端格式 / 线程归因 / 写读端到端统计）。
+- HTTP 冒烟：**68 / 68**（本版未改接口）。
+- 真机：本机用真实 `svc.logger` + 真实 `RotatingFileHandler` 抽样写盘，读回后 `metrics` 解析出
+  `ms` 与各线程名；未重启已安装服务（避免影响正在运行的 v2.1.7.1 实例）。
 ## v2.1.7.1 (fix) — 2026-12-06 · 代号 `Vega`（织女星）
 
 > 主题：两件跟「发出去能不能装」有关的事 —— **⑥ 日志格式 v2 的读端先兼容**（为写端 PR-B 铺路，

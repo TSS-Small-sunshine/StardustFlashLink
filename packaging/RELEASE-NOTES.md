@@ -1,32 +1,30 @@
 Windows 安装程序 **v{{VERSION}} "{{CODENAME}}"（{{CODENAME_CN}}）** · {{DATE}} · Inno Setup 自动构建（内嵌 Python，目标机无需预装）
-<!-- RELEASE-TITLE: v{{VERSION}} — 装不上/被 Windows 拦？先分清是哪一种拦截；附可选代码签名（config 与接口未动） -->
+<!-- RELEASE-TITLE: v{{VERSION}} — 日志行加毫秒与线程名：同一秒内也能看清是谁写的 -->
 
-> **一句话**：本版不改变功能，做两件「发出去能不能装」的事 —— ① 日志格式 v2 的**读端先兼容**（毫秒 + 线程段，
-> 为写端铺路；顺序反了面板统计会静默归零）；② 安装被 **SmartScreen / 智能应用控制（SAC）/ Defender 误报 /
-> 企业 WDAC** 拦截时怎么处置，以及**要不要做代码签名**（自用不用、分发给别人建议做）—— 构建脚本与 CI 已支持
-> 可选签名，不配证书时行为完全不变。
+> **一句话**：日志行格式升级到 v2 —— 每行带**毫秒 + 线程名**（`[时间.毫秒] [级别] [thread: 线程名] 消息`），
+> 同一秒内多行可排序、排障时一眼看出发起检查 / 登录的到底是 `startup-trigger`、`periodic-check` 还是 Web 请求。
+> 读取侧在上一版已经先兼容两种格式（旧日志照常解析、面板统计不断档）；接口 / 配置 / 服务名 / 安装路径都没动 ✓。
 
 ## 🛠 本版更新
 
-### ① 日志格式 v2 读端兼容（为写端铺路）
-- 面板统计的解析器现在同时认两种日志行：
-  - v1：`[YYYY-MM-DD HH:MM:SS] [LEVEL] 消息`
-  - v2：`[YYYY-MM-DD HH:MM:SS.mmm] [LEVEL] [thread: 线程名] 消息`
-- **只改读端**：写端（加毫秒与线程段）留到下一批，且顺序不能反；同一批事件两种格式的统计结果逐项相等（有断言）。
+### ① 日志行格式 v2：毫秒 + 线程名
+- 业务日志 `campus_login.log` 每行变成：
+  `[2026-12-07 06:15:11.852] [INFO] [thread: startup-trigger] 开始检查 (reason=startup)`
+- 解决什么问题：四条线程写同一条流，旧格式只有秒、没有线程 -> 同一秒内的多行无法排序、无法归因。
+- 兼容性：
+  - 升级前写下的旧格式（v1）行照常解析、照常统计；
+  - 面板的等级筛选 / 关键字过滤 / 配色不受影响；
+  - 连接质量统计（`avg_attempts` / 在线率 / 掉线重登次数）端到端验证**不变**（本版有写读端联合断言）。
 
-### ② 安装被 Windows 拦截的处置 + 可选代码签名
-- 新增 [`docs/SIGNING.md`](https://github.com/{{REPO}}/blob/main/docs/SIGNING.md)：
-  先分清 SmartScreen / 智能应用控制（SAC）/ Defender 误报 / 企业 WDAC 四种拦截，再按「本机自用」与
-  「分发给别人」给不同解法，附 OV / EV / 自签名 / Azure Trusted Signing 的对比与成本。
-- `packaging\build.ps1` 与 CI 支持**可选签名**（`signtool` + 时间戳 + `verify`）：
-  没配证书只提示、出包行为与之前完全一致；证书与密码永不入库。
-- README 常见问题新增 Q7；`.gitignore` 忽略 `*.pfx` / `*.p12` / `*.pvk`。
+### ② 无其他行为变化
+- 日志内容（消息正文）不变；只是行首多了毫秒与线程段。
+- 接口、配置结构、密码文件、服务名与安装路径、自动升级链路均未改动。
 
 ## ⚠️ 升级前须知
 
 - **升级不覆盖用户数据**：`config.json`、`password.txt`（含方案专属 `password.<方案名>.txt`）与 `logs\` 都保留。
 - **服务名与安装路径不变**：仍是 `DrcomAutoLogin` 与 `%ProgramFiles%\DrcomAutoLogin`。
-- 接口、配置结构、升级链路均未改动；日志格式 v2 只改了「读端能认」，写端仍是 v1。
+- 旧日志不会迁移：升级后的新行是 v2，历史行保持 v1；两种都能解析，面板统计照常。
 
 ## 📦 安装包
 
@@ -43,4 +41,4 @@ Windows 安装程序 **v{{VERSION}} "{{CODENAME}}"（{{CODENAME_CN}}）** · {{D
 - 逐条变更：[CHANGELOG]({{CHANGELOG_URL}})
 
 > 本发布说明由 CI 从仓库模板渲染（版本 / 大小 / SHA-256 / 日期均自动注入）；
-> 安装被拦截时请先看 [`docs/SIGNING.md`](https://github.com/{{REPO}}/blob/main/docs/SIGNING.md)（分清是哪一种拦截）。
+> 安装被 Windows 拦截时请看 [`docs/SIGNING.md`](https://github.com/{{REPO}}/blob/main/docs/SIGNING.md)。

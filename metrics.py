@@ -32,7 +32,7 @@ MAX_DAYS = 30
 LATENCY_TIMEOUT = 3.0
 
 # 日志行格式 v1（≤ v2.1.7.0）：[YYYY-MM-DD HH:MM:SS] [LEVEL] 消息
-# 日志行格式 v2（v2.1.7.x 起，PR-B 只改写端）：[YYYY-MM-DD HH:MM:SS.mmm] [LEVEL] [thread: <线程名>] 消息
+# 日志行格式 v2（v2.1.8.0 起写端已切换；读端同时兼容 v1/v2）：[YYYY-MM-DD HH:MM:SS.mmm] [LEVEL] [thread: <线程名>] 消息
 # v2.1.7.1（issue #93 ⑥ / PR-A）：**先改读端** —— 两种格式都能解析，且同一批事件在两种格式下
 # 统计结果逐项相等（冒烟有等价断言）。为什么顺序不能反：先改写端再改读端，面板统计会静默归零 ✗。
 _TS_RE = re.compile(
