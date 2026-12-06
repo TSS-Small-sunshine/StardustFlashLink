@@ -496,6 +496,85 @@ check("v2.1.8.0 日志格式 v2 写读端到端：写出的行面板统计照常
       (_v2_e2e["checks"], _v2_e2e["relogin"], _v2_e2e["avg_attempts"]) == (2, 1, 2.0),
       repr((_v2_e2e["checks"], _v2_e2e["relogin"], _v2_e2e["avg_attempts"])))
 
+# ---- v2.1.9.0（issue #93 ⑦）：运行时日志级别（DEBUG 必须自动回落）----
+import time as _time_b  # noqa: E402
+_wa = importlib.import_module("web_api")  # noqa: E402
+_lv_saved = (svc.LOG_LEVEL_MIN_SEC, svc.LOG_LEVEL_MAX_SEC,
+             svc.LOG_LEVEL_AUTO_REVERT_SEC, svc.logger.level)
+_lv_debug_state = None
+_lv_after_state = None
+try:
+    svc.LOG_LEVEL_MIN_SEC = 0.05
+    svc.LOG_LEVEL_MAX_SEC = 1.0
+    svc.LOG_LEVEL_AUTO_REVERT_SEC = 0.1
+    _lv_info = svc.set_log_level("DEBUG", 0.1)
+    _lv_debug_state = (_logging_b.getLevelName(svc.logger.level), _lv_info.get("level"))
+    _time_b.sleep(0.4)
+    _lv_after = svc.get_log_level_info()
+    _lv_after_state = (_logging_b.getLevelName(svc.logger.level), _lv_after.get("level"),
+                       _lv_after.get("remaining_sec"))
+finally:
+    with svc._LOG_LEVEL_LOCK:
+        _lv_timer = svc._LOG_LEVEL_STATE.get("revert_timer")
+    if _lv_timer is not None:
+        _lv_timer.cancel()
+    with svc._LOG_LEVEL_LOCK:
+        svc._LOG_LEVEL_STATE.update({"level": svc.LOG_LEVEL_BASE, "expires_epoch": 0.0,
+                                     "revert_timer": None})
+    svc.LOG_LEVEL_MIN_SEC, svc.LOG_LEVEL_MAX_SEC, svc.LOG_LEVEL_AUTO_REVERT_SEC, _lv_base = _lv_saved
+    svc.logger.setLevel(_lv_base)
+check("v2.1.9.0 ⑦：DEBUG 开关生效并**自动回落**（Timer 到点回 INFO，不会忘记关把日志刷爆）",
+      _lv_debug_state == ("DEBUG", "debug")
+      and _lv_after_state[0] == "INFO" and _lv_after_state[1] == "info"
+      and _lv_after_state[2] == 0,
+      repr((_lv_debug_state, _lv_after_state)))
+_lv_invalid = False
+try:
+    svc.set_log_level("TRACE")
+except ValueError:
+    _lv_invalid = True
+check("v2.1.9.0 ⑦：非法级别被拒（ValueError，且落不下任何定时器）", _lv_invalid)
+
+_wa_lv_saved = {k: _wa.__dict__.get(k) for k in ("get_log_level_info", "set_log_level")}
+_wa.get_log_level_info = lambda: {"level": "debug", "base_level": "info", "auto_revert_sec": 600,
+                                   "remaining_sec": 599, "expires_at": "2026-12-07T06:40:00"}
+_wa.set_log_level = lambda level, duration_sec=None: {
+    "level": str(level).lower(), "remaining_sec": 600, "auto_revert_sec": 600,
+    "expires_at": "2026-12-07T06:40:00"}
+_lv_get_st, _lv_get = _wa.api_get_log_level()
+_lv_post_st, _lv_post = _wa.api_post_log_level({"level": "debug"})
+_lv_bad_st, _lv_bad = _wa.api_post_log_level({"level": 123})
+check("v2.1.9.0 ⑦：GET/POST /api/log_level 契约（只增字段）+ 参数校验 400",
+      (_lv_get_st, _lv_get.get("level"), _lv_get.get("remaining_sec")) == (200, "debug", 599)
+      and (_lv_post_st, _lv_post.get("level")) == (200, "debug")
+      and _lv_bad_st == 400 and "level" in (_lv_bad or {}).get("error", ""),
+      repr((_lv_get_st, _lv_post_st, _lv_bad_st)))
+_wa.set_log_level = None
+_wa.get_log_level_info = None
+_lv_off_st, _lv_off = _wa.api_get_log_level()
+_lv_offpost_st, _lv_offpost = _wa.api_post_log_level({"level": "debug"})
+check("v2.1.9.0 ⑦：服务未注入时 GET 返回 available=false / POST 503（不 500）",
+      _lv_off_st == 200 and _lv_off.get("available") is False
+      and _lv_offpost_st == 503 and _lv_offpost.get("ok") is False,
+      repr((_lv_off_st, _lv_offpost_st)))
+for _k, _v in _wa_lv_saved.items():
+    if _v is None:
+        _wa.__dict__.pop(_k, None)
+    else:
+        _wa.__dict__[_k] = _v
+
+_src_v219 = pathlib.Path("web_api.py").read_text(encoding="utf-8")
+_src_svc219 = pathlib.Path("联网_service.py").read_text(encoding="utf-8")
+_readme_v219 = pathlib.Path("README.md").read_text(encoding="utf-8", errors="replace")
+check("v2.1.9.0 ⑦：前后端接线齐全（两个路由 / 高级别下拉 / DEBUG 筛选 chip / 剩余时间提示 / 自动回落常量）",
+      _src_v219.count('path == "/api/log_level"') >= 2
+      and 'id="log-runtime-level"' in _src_v219 and 'id="log-runtime-hint"' in _src_v219
+      and 'data-level="debug"' in _src_v219
+      and "function setRuntimeLevel" in _src_v219 and "logRuntimeRemainSec" in _src_v219
+      and "LOG_LEVEL_AUTO_REVERT_SEC = 600" in _src_svc219
+      and "最长 10 分钟自动回落" in _readme_v219,
+      "接线点")
+
 # ---- v2.0.8.1：安装器中止回滚 → 「半新半旧」→ 服务起不来（真机 2026-09-28 实测）----
 # installer-silent.log：
 #   09:25:48.922  DeleteFile: The existing file appears to be in use (5). Retrying.
@@ -2752,10 +2831,11 @@ _seg = _page.split('class="segctl" id="log-level-filter"', 1)
 _seg_html = _seg[1].split("</div>", 1)[0] if len(_seg) > 1 else ""
 _seg_btns = re.findall(r'<button class="chip chip-level([^"]*)"[^>]*aria-pressed="(true|false)"',
                        _seg_html)
-check("v2.1.5.0 日志页：等级过滤是胶囊分段控件，默认选中「全部」且只有它被选中",
-      len(_seg_btns) == 4
+check("v2.1.5.0 日志页：等级过滤是胶囊分段控件，默认选中「全部」且只有它被选中（v2.1.9.0 起 +DEBUG）",
+      len(_seg_btns) == 5
       and _seg_btns[0][0].strip() == "chip-active" and _seg_btns[0][1] == "true"
       and all((not cls.strip()) and pressed == "false" for cls, pressed in _seg_btns[1:])
+      and 'data-level="debug"' in _page
       and ".segctl {" in _page and ".segctl .chip.chip-active {" in _page
       # JS 仍按 .chip-level + .chip-active 切换（行为零改动）
       and "group.querySelectorAll('.chip-level')" in _page
@@ -6303,7 +6383,7 @@ for _rel in ("password.txt", "config.json", "logs/campus_login.log",
 import version
 iss = pathlib.Path("packaging/setup.iss").read_text(encoding="utf-8", errors="replace")
 check("版本一致 version.py vs setup.iss", ('#define MyAppVersion "%s"' % version.VERSION) in iss)
-check("版本 = 2.1.8.0", version.VERSION == "2.1.8.0", version.VERSION)
+check("版本 = 2.1.9.0", version.VERSION == "2.1.9.0", version.VERSION)
 check("v2.1.0.0 代号跟着版本线走（2.1 = Vega 织女星，且 setup.iss 同步）",
       version.VERSION.startswith("2.1.") and version.CODENAME == "Vega"
       and version.CODENAME_CN == "织女星" and '#define MyAppCodename "Vega"' in iss,

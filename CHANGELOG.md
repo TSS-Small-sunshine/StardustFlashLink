@@ -5,6 +5,28 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范。
 
+## v2.1.9.0 (feature) — 2026-12-07 · 代号 `Vega`（织女星）
+
+> 主题：**issue #93 ⑦ —— 运行时日志级别开关（DEBUG）**，并强制**自动回落**。
+> 面板的等级筛选一直有 DEBUG，但服务写死 INFO → 选 DEBUG 永远是空结果 ✗。现在日志页可临时切 DEBUG
+> （只增 API `GET/POST /api/log_level`），**最长 10 分钟自动回落到 INFO**，不会因为忘了关把日志刷爆。
+> 接口只增不改；前端仍全内联在 `web_api.py`、零第三方依赖 ✓。
+
+### 🧾 运行时 DEBUG（必须自动回落）
+- 服务端：`set_log_level()` / `get_log_level_info()`；`LOG_LEVEL_AUTO_REVERT_SEC = 600`，用 daemon
+  `threading.Timer` 到点回落；时长夹在 60s~3600s；**任何级别都会武装回落**（避免调成 WARNING 后永远看不到 INFO）。
+- API：`GET /api/log_level`（当前级别 + 剩余秒数 + `expires_at`）/ `POST /api/log_level {"level":"debug"}`
+  （写接口走既有 Host / Origin / `X-Requested-With` 三道校验，请求体受 1MB 上限约束）。
+  服务未注入时 GET 返回 `available=false`、POST 503（不 500）。
+- 前端：日志页工具栏加「日志级别 INFO/DEBUG」下拉 + 剩余时间提示（每秒倒计时），到点自动刷新回 INFO；
+  等级筛选新增 **DEBUG** chip（以前能筛，但服务从不产生 DEBUG 行）。
+- 边界：只允许 DEBUG/INFO/WARNING/ERROR/CRITICAL；非法值 400；DEBUG 行同样进轮转（5 MB × 3），日志有上限。
+
+### ✅ 验证
+- 静态冒烟：**759 / 759**（基线 754，+5：DEBUG 生效并自动回落 / 非法级别拒绝 / API 契约与未注入降级 / 前后端接线 / 等级筛选含 DEBUG chip）。
+- HTTP 冒烟：**71 / 71**（+3：GET / POST `/api/log_level` + 非法参数 400）。
+- 真机：本机用真实 `svc.set_log_level("DEBUG", 0.1)`（测试临时调短最低时长）验证 Timer 到点回 INFO、
+  `logger.level` 与 `get_log_level_info()` 一致；未重启已安装服务（不影响正在运行的实例）。
 ## v2.1.8.0 (feature) — 2026-12-07 · 代号 `Vega`（织女星）
 
 > 主题：**issue #93 ⑥ 的 PR-B —— 日志行格式 v2 正式落地**：每行带**毫秒 + 线程名**，同一秒内多行

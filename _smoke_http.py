@@ -514,6 +514,36 @@ try:
             pass
 
     # ============================================================
+    # v2.1.9.0（issue #93 ⑦）：运行时日志级别 —— 真走 HTTP 路由（fakes 注入）
+    # ============================================================
+    _lv_had = {k: hasattr(web_api, k) for k in ("set_log_level", "get_log_level_info")}
+    _lv_old = {k: getattr(web_api, k, None) for k in ("set_log_level", "get_log_level_info")}
+    web_api.get_log_level_info = lambda: {
+        "level": "debug", "base_level": "info", "auto_revert_sec": 600,
+        "remaining_sec": 599, "expires_at": "2026-12-07T06:40:00"}
+    web_api.set_log_level = lambda level, duration_sec=None: {
+        "level": str(level).lower(), "remaining_sec": 600, "auto_revert_sec": 600,
+        "expires_at": "2026-12-07T06:40:00"}
+    try:
+        _st_lv, _b_lv = _get_json2("/api/log_level")
+        _check("v2.1.9.0 ⑦：GET /api/log_level 返回级别 + 自动回落剩余秒数",
+               (_st_lv, _b_lv.get("level"), _b_lv.get("remaining_sec")), (200, "debug", 599),
+               repr(_b_lv))
+        _st_lv2, _b_lv2 = _post_json("/api/log_level", {"level": "debug"})
+        _check("v2.1.9.0 ⑦：POST /api/log_level 切 DEBUG → 200 + 回落时间",
+               (_st_lv2, _b_lv2.get("level"), _b_lv2.get("auto_revert_sec")), (200, "debug", 600),
+               repr(_b_lv2))
+        _st_lv3, _b_lv3 = _post_json("/api/log_level", {"level": 123})
+        _check("v2.1.9.0 ⑦：POST /api/log_level 参数非法 → 400",
+               (_st_lv3, "level" in (_b_lv3 or {}).get("error", "")), (400, True), repr(_b_lv3))
+    finally:
+        for _k in ("set_log_level", "get_log_level_info"):
+            if _lv_had[_k]:
+                setattr(web_api, _k, _lv_old[_k])
+            elif hasattr(web_api, _k):
+                delattr(web_api, _k)
+
+    # ============================================================
     # v2.1.3.8（审计 P3-8）：状态接口不再直接 int() 信配置 / 状态里的值。
     # 手改过或从旧版沿用的 config.json 里数值字段可能是字符串，旧实现一个 "abc"
     # 就让 GET /api/update/status 抛 ValueError → 500（界面升级块整块空白）✗。
