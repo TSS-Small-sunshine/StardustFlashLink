@@ -81,7 +81,9 @@ def _attach(*, logger, run_lock, base_dir, log_file, log_dir,
             # 不再手抄一份展示串（改常量后文案自动跟着变）。None = 用本模块默认值。
             log_rotate_max_bytes=None, log_rotate_backups=None,
             upgrade_log_max_bytes=None, upgrade_log_backups=None,
-            installer_log_max_bytes=None, installer_log_backups=None):
+            installer_log_max_bytes=None, installer_log_backups=None,
+            # v2.1.9.0（issue #93 ⑦）：运行时日志级别开关（必须自动回落；由服务注入）
+            set_log_level=None, get_log_level_info=None):
     """由 联网_service.py 调用，注入共享对象到本模块命名空间。
 
     设计要点：
@@ -156,6 +158,9 @@ def _attach(*, logger, run_lock, base_dir, log_file, log_dir,
                           ("INSTALLER_LOG_BACKUPS", installer_log_backups)):
         if _value is not None:
             g[_name] = _value
+    # v2.1.9.0（issue #93 ⑦）：运行时日志级别控制（服务未注入时 API 只读返回 available=false）
+    g["set_log_level"] = set_log_level
+    g["get_log_level_info"] = get_log_level_info
 
 
 def _log(msg, *args, level=logging.INFO):
@@ -896,6 +901,47 @@ def api_get_log_download(name=None):
     stem = re.sub(r"[^0-9A-Za-z._-]", "_", stem)[:60]
     return "{}_{}.log".format(stem[: -len(".log")] or "log",
                               datetime.now().strftime("%Y%m%d_%H%M%S")), data
+
+
+# ============================================================
+# 运行时日志级别（v2.1.9.0 / issue #93 ⑦）
+#   DEBUG 只用于排障、**必须自动回落**（由服务端 Timer 保证）；面板只负责显示剩余时间。
+#   接口只增不改：GET /api/log_level（读）+ POST /api/log_level（写）。
+# ============================================================
+def api_get_log_level():
+    """GET /api/log_level — 当前级别 + 自动回落剩余秒数。"""
+    fn = globals().get("get_log_level_info")
+    if not callable(fn):
+        return 200, {"ok": True, "available": False, "level": "info", "base_level": "info",
+                     "remaining_sec": 0, "auto_revert_sec": 0, "expires_at": None,
+                     "error": "日志级别控制未就绪"}
+    try:
+        info = fn() or {}
+    except Exception as exc:  # noqa: BLE001 —— 读级别失败不该影响日志页
+        return 500, {"ok": False, "error": "读取日志级别失败：{}".format(exc)}
+    body = {"ok": True, "available": True}
+    body.update(info)
+    return 200, body
+
+
+def api_post_log_level(payload):
+    """POST /api/log_level {"level": "debug"} — 切运行时级别（服务端保证到点自动回落）。"""
+    fn = globals().get("set_log_level")
+    if not callable(fn):
+        return 503, {"ok": False, "error": "日志级别控制未就绪（服务端未注入）"}
+    data = payload if isinstance(payload, dict) else {}
+    level = data.get("level")
+    if not isinstance(level, str) or not level.strip():
+        return 400, {"ok": False, "error": "level 必须是字符串（如 debug / info）"}
+    try:
+        info = fn(level, data.get("duration_sec"))
+    except ValueError as exc:
+        return 400, {"ok": False, "error": str(exc)}
+    except Exception as exc:  # noqa: BLE001
+        return 500, {"ok": False, "error": "设置日志级别失败：{}".format(exc)}
+    body = {"ok": True, "available": True}
+    body.update(info or {})
+    return 200, body
 
 
 # ============================================================
@@ -2215,6 +2261,10 @@ class _Handler(BaseHTTPRequestHandler):
                 _status, _body = api_get_logs()
                 _send_json(self, _status, _body)
                 return
+            if path == "/api/log_level":
+                _status, _body = api_get_log_level()
+                _send_json(self, _status, _body)
+                return
             if path == "/api/diagnostics":
                 api_get_diagnostics(self)      # 直接回 zip 字节流（Content-Disposition: attachment）
                 return
@@ -2312,6 +2362,10 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             if path == "/api/password":
                 status, body = api_post_password(payload)
+                _send_json(self, status, body)
+                return
+            if path == "/api/log_level":
+                status, body = api_post_log_level(payload)
                 _send_json(self, status, body)
                 return
             # v2.1.3.0：账号 / 运营商 / 密码一次存（状态页凭据卡 + 配置页「方案凭据」）
@@ -3934,10 +3988,17 @@ input[type=checkbox] { accent-color: var(--accent); }
         <select id="log-file" aria-label="选择要查看的日志文件" style="max-width:210px;" title="切换要查看的日志文件">
           <option value="campus_login.log">业务日志（campus_login.log）</option>
         </select>
+        <!-- v2.1.9.0（issue #93 ⑦）：运行时日志级别 —— DEBUG 自动回落，避免日志被刷爆 -->
+        <select id="log-runtime-level" aria-label="运行时日志级别（DEBUG 会自动回落）" style="max-width:150px;" title="运行时日志级别：DEBUG 仅排障用，到点自动回落到 INFO">
+          <option value="info">日志级别：INFO</option>
+          <option value="debug">日志级别：DEBUG</option>
+        </select>
+        <span id="log-runtime-hint" class="hint" style="white-space:nowrap;"></span>
         <input type="text" class="grow" id="log-filter" placeholder="过滤关键字（留空显示全部）" aria-label="日志关键字过滤" autocomplete="off" spellcheck="false">
         <div class="segctl" id="log-level-filter" role="group" aria-label="日志等级筛选">
           <button class="chip chip-level chip-active" data-level="" type="button" aria-pressed="true">全部</button>
           <button class="chip chip-level" data-level="info" type="button" aria-pressed="false">INFO</button>
+          <button class="chip chip-level" data-level="debug" type="button" aria-pressed="false">DEBUG</button>
           <button class="chip chip-level" data-level="warning" type="button" aria-pressed="false">WARN</button>
           <button class="chip chip-level" data-level="error" type="button" aria-pressed="false">ERROR</button>
         </div>
@@ -4572,6 +4633,9 @@ input[type=checkbox] { accent-color: var(--accent); }
     logPath: getJson.bind(null, '/api/log_file_path'),
     /* v2.1.7.0（issue #93 ①）：日志文件清单（含托盘日志 / 轮转档） */
     logs: getJson.bind(null, '/api/logs'),
+    /* v2.1.9.0（issue #93 ⑦）：运行时日志级别（DEBUG 自动回落） */
+    logLevelInfo: getJson.bind(null, '/api/log_level'),
+    setLogLevel: function (level) { return postJson('/api/log_level', { level: level }); },
     logTail: function (offset, max, level, name) {
       var url = '/api/log_tail?offset=' + encodeURIComponent(offset) + '&max=' + encodeURIComponent(max);
       if (level) url += '&level=' + encodeURIComponent(level);
@@ -5335,6 +5399,73 @@ input[type=checkbox] { accent-color: var(--accent); }
       .catch(function () { /* 读不到清单就保留默认业务日志 */ });
   }
 
+  /* v2.1.9.0（issue #93 ⑦）：运行时日志级别 —— DEBUG 只排障用，服务端到点自动回落 */
+  var logRuntimeLevel = 'info';
+  var logRuntimeRemainSec = 0;
+  var logRuntimeTimer = null;
+
+  function renderRuntimeLevel() {
+    var sel = $('log-runtime-level');
+    if (sel && sel.value !== logRuntimeLevel) sel.value = logRuntimeLevel;
+    var hint = $('log-runtime-hint');
+    if (!hint) return;
+    if (logRuntimeLevel === 'debug' && logRuntimeRemainSec > 0) {
+      var m = Math.floor(logRuntimeRemainSec / 60);
+      var s = logRuntimeRemainSec % 60;
+      hint.textContent = 'DEBUG · 剩余 ' + m + ':' + (s < 10 ? '0' : '') + s + '（自动回落）';
+    } else if (logRuntimeLevel === 'debug') {
+      hint.textContent = 'DEBUG';
+    } else {
+      hint.textContent = '';
+    }
+  }
+
+  function applyRuntimeLevelState(info) {
+    if (info && typeof info.level === 'string') {
+      logRuntimeLevel = info.level.toLowerCase() === 'debug' ? 'debug' : 'info';
+    }
+    logRuntimeRemainSec = Math.max(0, Number(info && info.remaining_sec) || 0);
+    renderRuntimeLevel();
+    if (logRuntimeTimer) { clearInterval(logRuntimeTimer); logRuntimeTimer = null; }
+    if (logRuntimeLevel === 'debug') {
+      logRuntimeTimer = setInterval(function () {
+        if (logRuntimeRemainSec > 0) logRuntimeRemainSec -= 1;
+        renderRuntimeLevel();
+        if (logRuntimeRemainSec <= 0) {
+          if (logRuntimeTimer) { clearInterval(logRuntimeTimer); logRuntimeTimer = null; }
+          loadRuntimeLevel();
+        }
+      }, 1000);
+    }
+  }
+
+  function loadRuntimeLevel() {
+    return API.logLevelInfo().then(function (r) {
+      if (r && r.ok) applyRuntimeLevelState(r);
+      return r;
+    }).catch(function () { return null; });
+  }
+
+  function setRuntimeLevel(level) {
+    var sel = $('log-runtime-level');
+    if (sel) sel.disabled = true;
+    return API.setLogLevel(level).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.error) || '设置失败');
+      applyRuntimeLevelState(r);
+      toast(level === 'debug'
+        ? '已开启 DEBUG（' + Math.round((r.auto_revert_sec || 600) / 60) + ' 分钟后自动回落到 INFO）'
+        : '日志级别已恢复 INFO', 'info', 4000);
+      return r;
+    }).catch(function (err) {
+      toast('切换日志级别失败：' + ((err && err.message) || '服务未响应'), 'error', 4000);
+      loadRuntimeLevel();
+      return null;
+    }).then(function (res) {
+      if (sel) sel.disabled = false;
+      return res;
+    });
+  }
+
   function renderLog() {
     var box = $('log-box');
     if (!box) return;
@@ -5412,6 +5543,9 @@ input[type=checkbox] { accent-color: var(--accent); }
     /* v2.1.7.0（issue #93 ①）：切换要查看的日志文件 */
     var fileSel = $('log-file');
     if (fileSel) fileSel.addEventListener('change', function () { selectLogFile(fileSel.value); });
+    /* v2.1.9.0（issue #93 ⑦）：切运行时日志级别（服务端保证自动回落） */
+    var runtimeSel = $('log-runtime-level');
+    if (runtimeSel) runtimeSel.addEventListener('change', function () { setRuntimeLevel(runtimeSel.value); });
     var dl = $('btn-log-download');
     if (dl) dl.addEventListener('click', function () {
       var a = document.createElement('a');
@@ -5445,6 +5579,7 @@ input[type=checkbox] { accent-color: var(--accent); }
   function startLogPolling() {
     if (logTimer) return;
     syncLogFileUi();
+    loadRuntimeLevel();      /* v2.1.9.0：同步运行时日志级别（DEBUG 剩余时间 / 是否已回落） */
     loadLogFiles();          /* v2.1.7.0：先同步可切换的文件清单（失败也照旧看业务日志） */
     fetchLog(true);
     logTimer = setInterval(function () { fetchLog(false); }, POLL_LOG_MS);
@@ -5453,9 +5588,8 @@ input[type=checkbox] { accent-color: var(--accent); }
   /* v2.1.3.13（审计 P3-13）：离开「日志」页就停轮询 —— 以前 boot 无条件 start：
      用户在「状态 / 配置 / 关于」页时面板不可见，仍然每 2 秒拉一次日志。 */
   function stopLogPolling() {
-    if (!logTimer) return;
-    clearInterval(logTimer);
-    logTimer = null;
+    if (logTimer) { clearInterval(logTimer); logTimer = null; }
+    if (logRuntimeTimer) { clearInterval(logRuntimeTimer); logRuntimeTimer = null; }
   }
 
   var uptimeBase = null; /* { sec: 服务端返回的秒数, at: 本地读取时刻 } */

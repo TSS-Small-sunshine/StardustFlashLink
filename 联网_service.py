@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 """
-联网_service.py — 星尘闪连 (Stardust Flash Link) — Dr.COM 校园网自动登录（Web UI 配置版 v2.1.8.0）
+联网_service.py — 星尘闪连 (Stardust Flash Link) — Dr.COM 校园网自动登录（Web UI 配置版 v2.1.9.0）
 
 架构
     主线程：阻塞在 ThreadingHTTPServer 上，提供 Web UI 与 REST API。
@@ -353,6 +353,92 @@ LOG_FORMAT = "[%(asctime)s.%(msecs)03d] [%(levelname)s] [thread: %(threadName)s]
 LOG_DATEFMT = "%Y-%m-%d %H:%M:%S"
 _file_handler.setFormatter(logging.Formatter(LOG_FORMAT, datefmt=LOG_DATEFMT))
 logger.addHandler(_file_handler)
+
+
+# ============================================================
+# 运行时日志级别（v2.1.9.0 / issue #93 ⑦）
+#
+# 面板的等级筛选里一直有 DEBUG，但服务写死 INFO → 选 DEBUG 永远是空结果。
+# 这里加一个**必须自动回落**的运行时开关：DEBUG 只用于排障，到点自动回 INFO，
+# 免得用户忘了关、日志被刷爆（campus_login.log 轮转 5 MB × 3，刷起来也是几小时的事）。
+# ============================================================
+LOG_LEVEL_BASE = "INFO"                 # 服务默认级别（不建议改：DEBUG 会明显放大日志量）
+LOG_LEVEL_AUTO_REVERT_SEC = 600         # 打开 DEBUG 后最长保留 10 分钟
+LOG_LEVEL_MIN_SEC = 60                  # 最短 1 分钟（测试里会临时调小）
+LOG_LEVEL_MAX_SEC = 3600                # 最长 1 小时
+_LOG_LEVEL_LOCK = threading.Lock()
+_LOG_LEVEL_STATE = {"level": LOG_LEVEL_BASE, "expires_epoch": 0.0, "revert_timer": None}
+
+
+def _log_level_numeric(level):
+    """级别名 → logging 数字；未知返回 None。"""
+    num = logging.getLevelName(str(level or "").strip().upper())
+    return num if isinstance(num, int) else None
+
+
+def get_log_level_info():
+    """当前运行时日志级别 + 自动回落剩余秒数（供 GET /api/log_level）。"""
+    with _LOG_LEVEL_LOCK:
+        level = _LOG_LEVEL_STATE["level"]
+        expires = float(_LOG_LEVEL_STATE["expires_epoch"] or 0)
+    now = time.time()
+    remain = max(0, int(round(expires - now))) if expires else 0
+    return {
+        "level": str(level).lower(),
+        "base_level": LOG_LEVEL_BASE.lower(),
+        "auto_revert_sec": LOG_LEVEL_AUTO_REVERT_SEC,
+        "remaining_sec": remain,
+        "expires_at": (datetime.fromtimestamp(expires).isoformat(timespec="seconds")
+                       if remain > 0 else None),
+    }
+
+
+def _revert_log_level():
+    """自动回落到基线级别（Timer 到点 / 用户手动设 INFO 时复用）。"""
+    with _LOG_LEVEL_LOCK:
+        changed = _LOG_LEVEL_STATE["level"] != LOG_LEVEL_BASE
+        _LOG_LEVEL_STATE["level"] = LOG_LEVEL_BASE
+        _LOG_LEVEL_STATE["expires_epoch"] = 0.0
+        _LOG_LEVEL_STATE["revert_timer"] = None
+    logger.setLevel(_log_level_numeric(LOG_LEVEL_BASE) or logging.INFO)
+    if changed:
+        logger.info("日志级别已自动回落到 %s（DEBUG 最长保留 %ss）", LOG_LEVEL_BASE,
+                    LOG_LEVEL_AUTO_REVERT_SEC)
+
+
+def set_log_level(level, duration_sec=None):
+    """运行时改日志级别（DEBUG 排障用），到点自动回落。返回 get_log_level_info()。
+
+    - 只接受 DEBUG / INFO / WARNING / ERROR / CRITICAL；
+    - duration_sec 夹在 [LOG_LEVEL_MIN_SEC, LOG_LEVEL_MAX_SEC]（默认 LOG_LEVEL_AUTO_REVERT_SEC）；
+    - 任何级别都会武装回落计时器 —— 免得「调成 WARNING 之后就再也看不到 INFO 了」✗。
+    """
+    wanted = str(level or "").strip().upper()
+    numeric = _log_level_numeric(wanted)
+    if numeric is None or wanted not in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+        raise ValueError("level 必须是 DEBUG/INFO/WARNING/ERROR/CRITICAL 之一")
+    try:
+        duration = float(duration_sec) if duration_sec is not None else float(LOG_LEVEL_AUTO_REVERT_SEC)
+    except (TypeError, ValueError):
+        raise ValueError("duration_sec 必须是数字（秒）")
+    duration = max(float(LOG_LEVEL_MIN_SEC), min(duration, float(LOG_LEVEL_MAX_SEC)))
+    with _LOG_LEVEL_LOCK:
+        old_timer = _LOG_LEVEL_STATE.get("revert_timer")
+        if old_timer is not None:
+            try:
+                old_timer.cancel()
+            except Exception:  # noqa: BLE001 —— 旧计时器取消失败不影响本次设置
+                pass
+        _LOG_LEVEL_STATE["level"] = wanted
+        _LOG_LEVEL_STATE["expires_epoch"] = time.time() + duration
+        timer = threading.Timer(duration, _revert_log_level)
+        timer.daemon = True
+        _LOG_LEVEL_STATE["revert_timer"] = timer
+        timer.start()
+    logger.setLevel(numeric)
+    logger.info("日志级别已切到 %s（%ss 后自动回落到 %s，也可随时改回）",
+                wanted, int(duration), LOG_LEVEL_BASE)
+    return get_log_level_info()
 
 
 # ============================================================
@@ -1211,6 +1297,9 @@ def main():
         upgrade_log_backups=_auto_update_mod.UPGRADE_LOG_BACKUPS,
         installer_log_max_bytes=_auto_update_mod.INSTALLER_SILENT_MAX_BYTES,
         installer_log_backups=_auto_update_mod.INSTALLER_SILENT_BACKUPS,
+        # v2.1.9.0（issue #93 ⑦）：运行时日志级别（DEBUG 自动回落）
+        set_log_level=set_log_level,
+        get_log_level_info=get_log_level_info,
     )
     # 4.7b 连接质量统计（v2.0.8.0；v2.0.8.1 起带降级）：只要日志目录 + 配置读取 + logger
     if _METRICS_IMPORT_ERROR:
