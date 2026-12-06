@@ -469,6 +469,51 @@ try:
             pass
 
     # ============================================================
+    # v2.1.7.0（issue #93 ①）：日志页可切换文件 —— 真走 HTTP 路由
+    # ============================================================
+    _v217_dir = tempfile.mkdtemp(prefix="drcom_v217_http_")
+    with open(os.path.join(_v217_dir, "upgrade.log"), "w", encoding="utf-8") as _v217_f:
+        _v217_f.write("[2026-12-06 12:00:00] [WARNING] 升级流水 HTTP 行\n")
+    _v217_had_dir = hasattr(web_api, "LOG_DIR")
+    _v217_old_dir = getattr(web_api, "LOG_DIR", None)
+    _v217_had_mod = hasattr(web_api, "_auto_update_mod")
+    _v217_old_mod = getattr(web_api, "_auto_update_mod", None)
+    web_api.LOG_DIR = _v217_dir
+    web_api._auto_update_mod = None
+    try:
+        _st217a, _b217a = _get_json2("/api/log_tail?offset=0&max=50&name=upgrade.log")
+        _check("v2.1.7.0 ①：GET /api/log_tail?name=upgrade.log → 200 + 正确文件的行",
+               (_st217a, _b217a.get("name"), "升级流水 HTTP 行" in "\n".join(_b217a.get("lines") or [])),
+               (200, "upgrade.log", True), repr((_st217a, _b217a.get("name"))))
+        _st217b, _b217b = _get_json2("/api/log_tail?offset=0&max=50&name=../../evil")
+        _check("v2.1.7.0 ①：未知 / 越权日志名 → 400（白名单，不拼路径）",
+               (_st217b, "未知" in (_b217b or {}).get("error", "")), (400, True),
+               repr((_st217b, _b217b)))
+        _conn217 = http.client.HTTPConnection("127.0.0.1", PORT, timeout=15)
+        _conn217.request("GET", "/api/log_download?name=upgrade.log", headers={"Host": HOST})
+        _resp217 = _conn217.getresponse()
+        _disp217 = _resp217.getheader("Content-Disposition") or ""
+        _raw217 = _resp217.read().decode("utf-8", errors="replace")
+        _conn217.close()
+        _check("v2.1.7.0 ①：GET /api/log_download?name=upgrade.log → 200 + 文件名/内容对得上",
+               (_resp217.status, "upgrade" in _disp217, "升级流水 HTTP 行" in _raw217), (200, True, True),
+               repr((_resp217.status, _disp217)))
+    finally:
+        if _v217_had_dir:
+            web_api.LOG_DIR = _v217_old_dir
+        else:
+            del web_api.LOG_DIR
+        if _v217_had_mod:
+            web_api._auto_update_mod = _v217_old_mod
+        else:
+            del web_api._auto_update_mod
+        try:
+            os.remove(os.path.join(_v217_dir, "upgrade.log"))
+            os.rmdir(_v217_dir)
+        except OSError:
+            pass
+
+    # ============================================================
     # v2.1.3.8（审计 P3-8）：状态接口不再直接 int() 信配置 / 状态里的值。
     # 手改过或从旧版沿用的 config.json 里数值字段可能是字符串，旧实现一个 "abc"
     # 就让 GET /api/update/status 抛 ValueError → 500（界面升级块整块空白）✗。

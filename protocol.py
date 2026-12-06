@@ -689,6 +689,48 @@ SSID_WAIT_MAX_SEC = 20      # 等 Wi-Fi 名的上限（秒）；真正要等的�
 SSID_WAIT_PROBE_SEC = 2     # 每 2 秒探一次（netsh 要起进程，别太密）
 
 
+def _backoff_desc():
+    """退避档位（判据日志用）：'无' / '下次 …（连续 N 次）'。"""
+    try:
+        bu = _backoff_until()
+    except Exception:  # noqa: BLE001 —— 判据日志不许影响检查本身
+        bu = None
+    if not bu:
+        return "无"
+    try:
+        n = int((_BACKOFF or {}).get("consecutive_failures") or 0)
+    except Exception:  # noqa: BLE001
+        n = 0
+    return "下次 {}（连续 {} 次）".format(bu, n)
+
+
+def _log_check_context(cfg, ssid, ips, allowed=None, why=""):
+    """每次检查固定一行「判据实测值」（v2.1.7.0 / issue #93 ③）。
+
+    为什么：以前只在**真的自动切换**时打方案名（v2.1.6.1），「没切换 / 手动方案」
+    两种情况下看不到用的哪个方案 → 「用错方案登录」只能靠门户参数行反推 ✗。
+    固定一行 key=value；metrics 不认识的日志行会被安全跳过 ✓。
+    """
+    profile = str((cfg or {}).get("active_profile") or "").strip() or "（未使用方案）"
+    ssid_desc = str(ssid) if ssid else "（读不到）"
+    ips_desc = ",".join(ips or []) or "（读不到）"
+    guard_on = bool((cfg or {}).get("network_guard_enabled"))
+    has_white = bool(_split_csv((cfg or {}).get("guard_allowed_ssids"))
+                     or _split_csv((cfg or {}).get("guard_allowed_subnets")))
+    if not guard_on:
+        guard_desc = "未开启"
+    elif not has_white:
+        guard_desc = "未配置白名单（放行）"
+    elif allowed is None:
+        guard_desc = "无法判定（{}）".format(why or "判据不足")
+    elif allowed:
+        guard_desc = "放行"
+    else:
+        guard_desc = "拦截（{}）".format(why or "不在白名单")
+    _log("检查判据：方案=%s ssid=%s 本机IP=%s 守卫=%s 退避=%s",
+         profile, ssid_desc, ips_desc, guard_desc, _backoff_desc())
+
+
 def _wait_ssid(timeout_sec):
     """有界等 Wi-Fi 名就绪（可被停止信号打断）。返回 SSID 或 None。"""
     # 用 monotonic：WAIT 期间若系统对时回拨，time.time() 会把「20 秒」拉长成几分钟 ✗。
@@ -757,6 +799,7 @@ def run_once(reason):
                 # Wi-Fi 名一就绪，周期线程的「首次就绪」事件会立刻补一次检查 ✓。
                 _log("无法确定配置方案（读不到 Wi-Fi 名），跳过本次检查；不计失败、不进退避",
                      level=logging.WARNING)
+                _log_check_context(cfg, _ssid, get_local_ips(), None, "读不到 Wi-Fi 名")
                 _set_state(current_ssid=_ssid, network_reachable=None, online=None,
                            last_error="无法确定配置方案（读不到 Wi-Fi 名）")
                 return
@@ -784,11 +827,14 @@ def run_once(reason):
                          or _split_csv(cfg.get("guard_allowed_subnets")))):
                 _log("网络位置未知（Wi-Fi 名与本机地址都读不到），跳过本次检查；不计失败、不进退避",
                      level=logging.WARNING)
+                _log_check_context(cfg, _ssid, _ips, None, "网络位置未知")
                 _set_state(current_ssid=_ssid, network_reachable=None, online=None,
                            last_error="网络位置未知（读不到 Wi-Fi 名与本机地址）")
                 return
             _allowed, _why = guard_allows(cfg, _ssid, _ips)
             _set_state(current_ssid=_ssid, guard_allowed=_allowed)
+            # v2.1.7.0（issue #93 ③）：每次检查固定打一行判据实测值（含拦截原因）
+            _log_check_context(cfg, _ssid, _ips, _allowed, _why)
             if not _allowed:
                 _log("网络位置不在白名单（SSID=%s / IP=%s），跳过本次检查",
                      _ssid or "未知", ",".join(_ips) or "未知")

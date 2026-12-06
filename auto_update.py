@@ -70,6 +70,10 @@ UPGRADE_HISTORY_MAX_LINES = 50
 # v2.0.12.0：升级日志轮转（以前无限追加；真机 9 天 533 KB，而「查看升级历史」只读尾部）
 UPGRADE_LOG_MAX_BYTES = 2 * 1024 * 1024
 UPGRADE_LOG_BACKUPS = 2
+# v2.1.7.0（issue #93 ④）：安装日志也有上限 —— 旧实现只 copy2 归档、从不轮转 ✗。
+# 1 MB × 1 份，与 NSSM 的 AppRotateFiles 1 口径一致。
+INSTALLER_SILENT_MAX_BYTES = 1 * 1024 * 1024
+INSTALLER_SILENT_BACKUPS = 1
 UPGRADE_SUCCESS_TTL_SEC = 5 * 60  # 成功后绿 banner 仅保留 5 分钟
 BACKUP_RETENTION_DAYS = 7
 
@@ -306,6 +310,33 @@ def _rotate_upgrade_log():
         logger.warning("轮转 upgrade.log 失败: %s", exc)
 
 
+def _rotate_installer_silent_log():
+    """把超限的 installer-silent.log 滚成 `.1`（v2.1.7.0 / issue #93 ④）。返回是否滚过。
+
+    安装日志每次升级会被覆盖，但一次失败安装的 Inno 日志可能有几百 KB；
+    旧实现没有轮转，长期反复升级不受控。超过 INSTALLER_SILENT_MAX_BYTES 就滚一份 ✓。
+    """
+    try:
+        if not LOG_DIR:
+            return False
+        path = os.path.join(LOG_DIR, "installer-silent.log")
+        if not os.path.isfile(path) or os.path.getsize(path) < INSTALLER_SILENT_MAX_BYTES:
+            return False
+        oldest = "{}.{}".format(path, INSTALLER_SILENT_BACKUPS)
+        if os.path.isfile(oldest):
+            os.remove(oldest)
+        for i in range(INSTALLER_SILENT_BACKUPS - 1, 0, -1):
+            src = "{}.{}".format(path, i)
+            if os.path.isfile(src):
+                os.replace(src, "{}.{}".format(path, i + 1))
+        os.replace(path, path + ".1")
+        logger.info("installer-silent.log 已轮转（超过 %d 字节）", INSTALLER_SILENT_MAX_BYTES)
+        return True
+    except OSError as exc:
+        logger.warning("轮转 installer-silent.log 失败: %s", exc)
+        return False
+
+
 def _ensure_upgrade_log():
     """确保升级日志文件存在（并按需轮转）。每次追加写。"""
     try:
@@ -321,7 +352,14 @@ def _ensure_upgrade_log():
 
 
 def _log_upgrade(level, msg):
-    """同时写到 logs/upgrade.log 与主 logger。"""
+    """同时写到 logs/upgrade.log 与主 logger。
+
+    v2.1.7.0（issue #93 ⑤）：等级名统一成标准 `WARNING` —— 面板的等级正则只认
+    DEBUG/INFO/WARNING/ERROR/CRITICAL，而历史调用点写的是 `WARN` → 在「警告」筛选里
+    **一条都出不来**（升级失败恰恰最需要看这一级）✗。这里统一写端；历史日志里已有的
+    `[WARN]` 行保持原样（只影响未来写入）。
+    """
+    level = {"WARN": "WARNING"}.get(str(level or "").upper(), str(level or "").upper())
     _ensure_upgrade_log()
     line = "[{}] [{}] {}".format(datetime.now().strftime("%Y-%m-%d %H:%M:%S"), level, msg)
     try:
@@ -331,7 +369,7 @@ def _log_upgrade(level, msg):
         logger.warning("写 upgrade.log 失败: %s", exc)
     if level == "ERROR":
         logger.error("UPGRADE: %s", msg)
-    elif level == "WARN":
+    elif level in ("WARN", "WARNING"):
         logger.warning("UPGRADE: %s", msg)
     else:
         logger.info("UPGRADE: %s", msg)
@@ -998,7 +1036,7 @@ def main(argv):
 
     _append(o["rc"], "rollback=OK")
     _append(o["rc"], "rollback_version=%s" % version)
-    _append(o["log"], "[%s] [WARN] 版本回滚（%s）：已还原 v%s 的 %d 个代码文件到 %s"
+    _append(o["log"], "[%s] [WARNING] 版本回滚（%s）：已还原 v%s 的 %d 个代码文件到 %s"
             "（配置与密码未改动）" % (stamp, tag, version or "?", len(done), o["app"]))
     print("rollback=OK version=%s files=%d" % (version or "?", len(done)))
     return 0
@@ -1452,6 +1490,42 @@ def _wts_query_user_token():
     except (OSError, AttributeError, TypeError, ValueError) as exc:
         info["reason"] = "查询登录会话令牌失败：{!r}".format(exc)
         return info
+
+
+def active_user_localappdata():
+    """当前活动控制台用户的 %LOCALAPPDATA%（只读查询；拿不到返回 ""）。
+
+    v2.1.7.0（issue #93 ②）：服务以 LocalSystem 跑，自己的 LOCALAPPDATA 指向 systemprofile；
+    托盘日志却在**登录用户**的 %LOCALAPPDATA%\\DrcomAutoLogin\\tray.log。
+    用 WTSQueryUserToken + GetUserProfileDirectoryW 拼出用户目录（不建环境块、不碰进程），
+    失败只返回 ""，绝不抛异常。
+    """
+    info = _wts_query_user_token()
+    token = info.get("token")
+    if not info.get("ok") or not token:
+        return ""
+    libs = _win32_libs()
+    if libs is None:
+        return ""
+    ctypes, wintypes, kernel32, _advapi32, _wtsapi32 = libs
+    try:
+        userenv = ctypes.WinDLL("userenv", use_last_error=True)
+        fn = userenv.GetUserProfileDirectoryW
+        fn.argtypes = [wintypes.HANDLE, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+        fn.restype = wintypes.BOOL
+        size = wintypes.DWORD(260)
+        buf = ctypes.create_unicode_buffer(size.value)
+        if not fn(token, buf, ctypes.byref(size)):
+            return ""
+        profile = buf.value or ""
+        return os.path.join(profile, "AppData", "Local") if profile else ""
+    except (OSError, AttributeError, TypeError, ValueError):
+        return ""
+    finally:
+        try:
+            kernel32.CloseHandle(token)
+        except (OSError, AttributeError, TypeError):
+            pass
 
 
 def _relaunch_tray_in_user_session(dry_run=False):
@@ -3263,6 +3337,8 @@ def _cleanup_update_leftovers():
     `logs\\installer-silent.log` 都没了）。现在只清**陈旧**残留，并顺手把安装日志归档回安装目录。
     """
     stale_before = time.time() - UPDATE_LEFTOVER_STALE_SEC
+    # 0) 安装日志先按上限轮转（v2.1.7.0 / issue #93 ④）—— 否则每升一次就覆盖、无界增长
+    _rotate_installer_silent_log()
     # 1) 安装日志归档回安装目录（执行器也做这件事；两边都做保证不丢）
     try:
         src = _installer_log_path()

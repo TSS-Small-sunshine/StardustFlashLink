@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 """
-联网_service.py — 星尘闪连 (Stardust Flash Link) — Dr.COM 校园网自动登录（Web UI 配置版 v2.1.6.2）
+联网_service.py — 星尘闪连 (Stardust Flash Link) — Dr.COM 校园网自动登录（Web UI 配置版 v2.1.7.0）
 
 架构
     主线程：阻塞在 ThreadingHTTPServer 上，提供 Web UI 与 REST API。
@@ -1199,6 +1199,13 @@ def main():
         profile_has_own_password=profile_has_own_password,
         remove_profile_password=remove_profile_password,
         load_password_from_disk=_load_password_from_disk,
+        # v2.1.7.0（issue #93 ④）：把真实的轮转上限交给面板 —— 展示文案从常量渲染
+        log_rotate_max_bytes=LOG_ROTATE_MAX_BYTES,
+        log_rotate_backups=LOG_ROTATE_BACKUPS,
+        upgrade_log_max_bytes=_auto_update_mod.UPGRADE_LOG_MAX_BYTES,
+        upgrade_log_backups=_auto_update_mod.UPGRADE_LOG_BACKUPS,
+        installer_log_max_bytes=_auto_update_mod.INSTALLER_SILENT_MAX_BYTES,
+        installer_log_backups=_auto_update_mod.INSTALLER_SILENT_BACKUPS,
     )
     # 4.7b 连接质量统计（v2.0.8.0；v2.0.8.1 起带降级）：只要日志目录 + 配置读取 + logger
     if _METRICS_IMPORT_ERROR:

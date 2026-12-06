@@ -76,7 +76,12 @@ def _attach(*, logger, run_lock, base_dir, log_file, log_dir,
             # metrics 模块的可选注入（v2.0.8.0 连接质量面板）
             metrics_mod=None,
             # profiles 模块的可选注入（v2.0.9.0 配置方案）
-            profiles_mod=None):
+            profiles_mod=None,
+            # v2.1.7.0（issue #93 ④）：各日志的实际轮转上限 —— 面板文案从真实常量渲染，
+            # 不再手抄一份展示串（改常量后文案自动跟着变）。None = 用本模块默认值。
+            log_rotate_max_bytes=None, log_rotate_backups=None,
+            upgrade_log_max_bytes=None, upgrade_log_backups=None,
+            installer_log_max_bytes=None, installer_log_backups=None):
     """由 联网_service.py 调用，注入共享对象到本模块命名空间。
 
     设计要点：
@@ -142,6 +147,15 @@ def _attach(*, logger, run_lock, base_dir, log_file, log_dir,
         except ImportError:
             profiles_mod = None
     g["_profiles_mod"] = profiles_mod
+    # v2.1.7.0（issue #93 ④）：日志轮转上限（只覆盖「服务里真实的那几个常量」）
+    for _name, _value in (("LOG_ROTATE_MAX_BYTES", log_rotate_max_bytes),
+                          ("LOG_ROTATE_BACKUPS", log_rotate_backups),
+                          ("UPGRADE_LOG_MAX_BYTES", upgrade_log_max_bytes),
+                          ("UPGRADE_LOG_BACKUPS", upgrade_log_backups),
+                          ("INSTALLER_LOG_MAX_BYTES", installer_log_max_bytes),
+                          ("INSTALLER_LOG_BACKUPS", installer_log_backups)):
+        if _value is not None:
+            g[_name] = _value
 
 
 def _log(msg, *args, level=logging.INFO):
@@ -802,12 +816,13 @@ def _parse_log_level(line):
     return m.group(1).lower() if m else None
 
 
-def api_get_log_tail(offset, max_lines, level=None):
+def api_get_log_tail(offset, max_lines, level=None, name=None):
     """返回日志尾部。
 
     level: None/空 = 不过滤；否则必须是 debug/info/warning/error/critical 之一。
+    name:  v2.1.7.0（issue #93 ①）要看的日志名（_log_paths() 白名单）；空 = 业务日志（旧行为）。
     返回 {"lines": [...], "next_offset": int, "total_size": int, "level_filter": str|None,
-          "error"?: str}；非法 level 通过 raise ValueError 让上层 do_GET 返 400。
+          "name": str, "error"?: str}；非法 level / 未知日志名通过 raise ValueError 让上层返 400。
     """
     offset = max(0, int(offset or 0))
     max_lines = max(1, min(int(max_lines or 200), 5000))
@@ -818,23 +833,28 @@ def api_get_log_tail(offset, max_lines, level=None):
             if level_str not in _VALID_LOG_LEVELS:
                 raise ValueError("level 必须是 {} 之一".format("/".join(_VALID_LOG_LEVELS)))
             level_filter = level_str
-    if not os.path.isfile(LOG_FILE):
-        return {"lines": [], "next_offset": 0, "total_size": 0, "level_filter": level_filter}
-    total = os.path.getsize(LOG_FILE)
+    log_name, log_path = _resolve_log_path(name)
+    if not log_path or not os.path.isfile(log_path):
+        return {"lines": [], "next_offset": 0, "total_size": 0, "level_filter": level_filter,
+                "name": log_name}
+    total = os.path.getsize(log_path)
     if offset > total:
         # 审计 P3-2：offset 比文件还大 = 日志轮转了（旧文件被截断 / 换成了新文件）。
         # 旧实现返回 next_offset = total，新文件开头的内容就会被永久跳过，
         # 用户得手动点「刷新」才看得到 ✗。视为轮转 → 回 0，下一轮轮询从头补 ✓。
-        return {"lines": [], "next_offset": 0, "total_size": total, "level_filter": level_filter}
+        return {"lines": [], "next_offset": 0, "total_size": total, "level_filter": level_filter,
+                "name": log_name}
     if offset == total:
-        return {"lines": [], "next_offset": total, "total_size": total, "level_filter": level_filter}
+        return {"lines": [], "next_offset": total, "total_size": total, "level_filter": level_filter,
+                "name": log_name}
     read_len = min(total - offset, LOG_TAIL_MAX_BYTES)
     try:
-        with open(LOG_FILE, "rb") as f:
+        with open(log_path, "rb") as f:
             f.seek(offset)
             data = f.read(read_len)
     except OSError as exc:
-        return {"lines": [], "next_offset": offset, "total_size": total, "error": str(exc), "level_filter": level_filter}
+        return {"lines": [], "next_offset": offset, "total_size": total, "error": str(exc),
+                "level_filter": level_filter, "name": log_name}
     # 被字节上限截断时，截断点大概率落在半行 / 半个 UTF-8 字符上：
     # 退回到最后一个换行符，让下一轮从整行边界继续，前端不会拼出半截行 ✓
     if offset + len(data) < total:
@@ -854,22 +874,28 @@ def api_get_log_tail(offset, max_lines, level=None):
     # 本次真正消费到的字节位置（未被字节上限截断时恰好等于 total）。
     # 不能在被截断时直接跳到 total，否则中间内容会被整段跳过 ✗
     next_offset = offset + len(data)
-    return {"lines": lines, "next_offset": next_offset, "total_size": total, "level_filter": level_filter}
+    return {"lines": lines, "next_offset": next_offset, "total_size": total,
+            "level_filter": level_filter, "name": log_name}
 
 
 def api_get_log_file_path():
     return {"path": LOG_FILE}
 
 
-def api_get_log_download():
-    if not os.path.isfile(LOG_FILE):
+def api_get_log_download(name=None):
+    """下载完整日志（v2.1.7.0 / issue #93 ① 支持按 name 选文件；空 = 业务日志，旧行为）。"""
+    log_name, log_path = _resolve_log_path(name)
+    if not log_path or not os.path.isfile(log_path):
         return None, b""
     try:
-        with open(LOG_FILE, "rb") as f:
+        with open(log_path, "rb") as f:
             data = f.read()
     except OSError:
         return None, b""
-    return "campus_login_{}.log".format(datetime.now().strftime("%Y%m%d_%H%M%S")), data
+    stem = log_name if log_name.endswith(".log") else log_name + ".log"
+    stem = re.sub(r"[^0-9A-Za-z._-]", "_", stem)[:60]
+    return "{}_{}.log".format(stem[: -len(".log")] or "log",
+                              datetime.now().strftime("%Y%m%d_%H%M%S")), data
 
 
 # ============================================================
@@ -1499,9 +1525,112 @@ def _build_config_export_zip():
 # ============================================================
 _LOG_NAMES = ("campus_login.log", "upgrade.log", "service_stderr.log",
               "service_stdout.log", "installer-silent.log")
-_LOG_ROTATE_HINT = {"campus_login.log": "5 MB × 3", "upgrade.log": "2 MB × 2"}   # 展示用（实际值在各自模块里）
+# v2.1.7.0（issue #93 ①）：给文件下拉框用的中文短名（只用于展示；文件名仍是权威键）
+_LOG_LABELS = {
+    "campus_login.log": "业务日志",
+    "upgrade.log": "升级流水",
+    "service_stderr.log": "服务错误输出",
+    "service_stdout.log": "服务标准输出",
+    "installer-silent.log": "安装日志",
+    "tray.log": "托盘日志",
+}
+# —— 轮转上限的默认值（v2.1.7.0 / issue #93 ④）——
+# 服务启动时 _attach() 会用各模块里的**真实常量**覆盖；这里只是「单独挂 web_api 跑冒烟 /
+# 前端预览」时的兜底，保证文案总有值 ✓（不再手抄一份会漂移的展示串）。
+LOG_ROTATE_MAX_BYTES = 5 * 1024 * 1024
+LOG_ROTATE_BACKUPS = 3
+UPGRADE_LOG_MAX_BYTES = 2 * 1024 * 1024
+UPGRADE_LOG_BACKUPS = 2
+INSTALLER_LOG_MAX_BYTES = 1 * 1024 * 1024
+INSTALLER_LOG_BACKUPS = 1
+# NSSM 的 stdout / stderr 轮转：install.bat 与 packaging/setup.iss 两处都写 1 MB（冒烟有同步断言）
+NSSM_LOG_MAX_BYTES = 1024 * 1024
+# tray.log 由 tray.py 自己轮转（1 MB）；该文件不在 LOG_DIR，见 _tray_log_dirs()
+_TRAY_LOG_MAX_BYTES = 1024 * 1024
+_TRAY_LOG_BACKUPS = 1
 DIAGNOSTIC_TAIL_BYTES = 512 * 1024        # 诊断包里每个日志最多带 512 KB 尾部
 DIAGNOSTIC_MAX_FILES = 12
+
+
+def _fmt_budget(max_bytes, backups):
+    """1048576, 3 → '1 MB × 3'（面板文案；0 / None → ''）。"""
+    try:
+        n = int(max_bytes or 0)
+    except (TypeError, ValueError):
+        return ""
+    if n <= 0:
+        return ""
+    if n >= 1024 * 1024:
+        size = "{:.0f} MB".format(n / (1024.0 * 1024.0))
+    elif n >= 1024:
+        size = "{:.0f} KB".format(n / 1024.0)
+    else:
+        size = "{} B".format(n)
+    try:
+        keep = int(backups or 0)
+    except (TypeError, ValueError):
+        keep = 0
+    return "{} × {}".format(size, keep) if keep else size
+
+
+def _rotate_hints():
+    """日志名 → 轮转上限文案（从**实际常量**渲染，v2.1.7.0 / issue #93 ④）。"""
+    nssm = _fmt_budget(NSSM_LOG_MAX_BYTES, 1)
+    hints = {
+        "campus_login.log": _fmt_budget(LOG_ROTATE_MAX_BYTES, LOG_ROTATE_BACKUPS),
+        "upgrade.log": _fmt_budget(UPGRADE_LOG_MAX_BYTES, UPGRADE_LOG_BACKUPS),
+        "installer-silent.log": _fmt_budget(INSTALLER_LOG_MAX_BYTES, INSTALLER_LOG_BACKUPS),
+        "service_stdout.log": nssm + "（NSSM）" if nssm else "",
+        "service_stderr.log": nssm + "（NSSM）" if nssm else "",
+        "tray.log": _fmt_budget(_TRAY_LOG_MAX_BYTES, _TRAY_LOG_BACKUPS),
+    }
+    return {k: v for k, v in hints.items() if v}
+
+
+def _tray_log_dirs():
+    """托盘日志可能所在的目录（v2.1.7.0 / issue #93 ②）。
+
+    服务以 LocalSystem 跑：自己的 LOCALAPPDATA 指向 systemprofile，而托盘日志写在
+    **登录用户**的 %LOCALAPPDATA%\\DrcomAutoLogin\\tray.log —— 两份来源都收：
+      ① 当前进程的 LOCALAPPDATA（用户态直跑 / 前端预览）；
+      ② 活动控制台用户的 LOCALAPPDATA（WTSQueryUserToken + 用户配置目录，拿不到就没有）。
+    只读、不创建目录；任何失败只跳过，不影响主功能 ✓。
+    """
+    out = []
+
+    def _add(base):
+        if not base:
+            return
+        p = os.path.join(base, "DrcomAutoLogin")
+        if p not in out:
+            out.append(p)
+
+    _add(os.environ.get("LOCALAPPDATA"))
+    helper = getattr(globals().get("_auto_update_mod"), "active_user_localappdata", None)
+    if callable(helper):
+        try:
+            _add(helper() or "")
+        except Exception:  # noqa: BLE001 —— 日志目录探测失败不许影响面板
+            pass
+    return out
+
+
+def _resolve_log_path(name):
+    """把面板传进来的日志名解析成 (名字, 绝对路径)（白名单；不含任何用户输入拼接）。
+
+    v2.1.7.0（issue #93 ①）：日志页可以切换文件；**不带 name 仍是业务日志**（向后兼容 I5）。
+    未知名字抛 ValueError（路由层转 400）。
+    """
+    wanted = str(name or "").strip()
+    if not wanted:
+        wanted = "campus_login.log"
+    for _name, _path in _log_paths():
+        if _name == wanted:
+            return wanted, _path
+    if wanted == "campus_login.log":
+        # 兜底：LOG_DIR 未注入 / 文件暂不存在时仍按注入的 LOG_FILE 走（旧行为）
+        return wanted, (globals().get("LOG_FILE") or "")
+    raise ValueError("未知的日志文件：{}".format(wanted))
 _MAC_RE = re.compile(r"\b(?:[0-9A-Fa-f]{2}[-:]){5}[0-9A-Fa-f]{2}\b|\b[0-9A-Fa-f]{12}\b")
 
 
@@ -1510,6 +1639,8 @@ def _log_paths():
 
     取不到 `LOG_DIR`（未经 _attach 注入，例如前端预览）时返回空表 ——
     面板少一块，也不该把整个页面打成 500 ✓。
+    v2.1.7.0（issue #93 ②）：托盘日志在**用户目录**（不在 LOG_DIR），单独收集；
+    顺序上「当前日志」在前、轮转档在后 —— 诊断包 12 个文件上限会先保当前那几份 ✓。
     """
     log_dir = globals().get("LOG_DIR") or ""
     if not log_dir:
@@ -1519,10 +1650,26 @@ def _log_paths():
         p = os.path.join(log_dir, name)
         if os.path.isfile(p):
             out.append((name, p))
+    tray_path = ""
+    for _base in _tray_log_dirs():
+        _cand = os.path.join(_base, "tray.log")
+        if os.path.isfile(_cand):
+            tray_path = _cand
+            break
+    if tray_path:
+        out.append(("tray.log", tray_path))
+    # —— 轮转档（当前文件都列完之后）——
+    for name in _LOG_NAMES:
+        p = os.path.join(log_dir, name)
         for i in range(1, 4):
             q = "{}.{}".format(p, i)
             if os.path.isfile(q):
                 out.append(("{}.{}".format(name, i), q))
+    if tray_path:
+        for i in range(1, 4):
+            q = "{}.{}".format(tray_path, i)
+            if os.path.isfile(q):
+                out.append(("tray.log.{}".format(i), q))
     return out
 
 
@@ -1625,11 +1772,13 @@ def api_get_logs():
         except OSError:
             continue
         total += size
+        _base = name.split(".log")[0] + ".log"
         items.append({
             "name": name,
+            "label": _LOG_LABELS.get(_base, ""),
             "size": size,
             "size_h": _human_size(size),
-            "rotate_hint": _LOG_ROTATE_HINT.get(name.split(".log")[0] + ".log", ""),
+            "rotate_hint": _rotate_hints().get(_base, ""),
         })
     return 200, {
         "ok": True,
@@ -1663,7 +1812,8 @@ def _diagnostics_readme(summary):
         "包含：\r\n"
         "  summary.json   版本 / 运行环境 / 服务状态 / 配置摘要（账号已打码）\r\n"
         "  config.json    当前配置（账号已打码；不含任何密码字段）\r\n"
-        "  logs\\*         各日志的尾部（每个最多 512 KB；已轮转的 .1~.3 也在内）\r\n"
+        "  logs\\*         各日志的尾部（业务 / 升级 / 服务 stdout+stderr / 安装 / 托盘，\r\n"
+        "                 每个最多 512 KB；已轮转的 .1~.3 也在内）\r\n"
         "\r\n"
         "已脱敏：账号（前 4 位 + ******）、MAC 地址（前 4 位 + ********）、"
         "密码（万一出现在日志里会替换成 ***）。\r\n"
@@ -2017,8 +2167,9 @@ class _Handler(BaseHTTPRequestHandler):
                 offset = params.get("offset", "0")
                 maxn = params.get("max", "200")
                 level = params.get("level", "")
+                log_name = params.get("name", "")
                 try:
-                    payload = api_get_log_tail(offset, maxn, level)
+                    payload = api_get_log_tail(offset, maxn, level, log_name)
                 except ValueError as exc:
                     _send_json(self, 400, {"error": str(exc)})
                     return
@@ -2028,7 +2179,11 @@ class _Handler(BaseHTTPRequestHandler):
                 _send_json(self, 200, api_get_log_file_path())
                 return
             if path == "/api/log_download":
-                fname, data = api_get_log_download()
+                try:
+                    fname, data = api_get_log_download(params.get("name", ""))
+                except ValueError as exc:
+                    _send_json(self, 400, {"error": str(exc)})
+                    return
                 if fname is None:
                     _send_json(self, 404, {"error": "log file not found"})
                 else:
@@ -3766,7 +3921,7 @@ input[type=checkbox] { accent-color: var(--accent); }
     <div class="card log-window">
       <div class="log-window-bar">
         <span class="log-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-        <span class="log-window-title">drcom.log</span>
+        <span class="log-window-title" id="log-file-name">campus_login.log</span>
         <span class="log-meta">
           <span id="log-count">0 行</span>
           <span id="log-offset">offset 0</span>
@@ -3775,6 +3930,10 @@ input[type=checkbox] { accent-color: var(--accent); }
         </span>
       </div>
       <div class="log-toolbar">
+        <!-- v2.1.7.0（issue #93 ①）：可切换日志文件（业务 / 升级 / 服务输出 / 安装 / 托盘） -->
+        <select id="log-file" aria-label="选择要查看的日志文件" style="max-width:210px;" title="切换要查看的日志文件">
+          <option value="campus_login.log">业务日志（campus_login.log）</option>
+        </select>
         <input type="text" class="grow" id="log-filter" placeholder="过滤关键字（留空显示全部）" aria-label="日志关键字过滤" autocomplete="off" spellcheck="false">
         <div class="segctl" id="log-level-filter" role="group" aria-label="日志等级筛选">
           <button class="chip chip-level chip-active" data-level="" type="button" aria-pressed="true">全部</button>
@@ -3783,6 +3942,7 @@ input[type=checkbox] { accent-color: var(--accent); }
           <button class="chip chip-level" data-level="error" type="button" aria-pressed="false">ERROR</button>
         </div>
         <button class="btn btn-secondary btn-sm" id="btn-log-refresh" type="button">刷新</button>
+        <a class="btn btn-secondary btn-sm" href="/api/diagnostics" title="下载脱敏诊断包（各日志尾部 + 脱敏配置）">诊断包</a>
         <button class="btn btn-secondary btn-sm" id="btn-log-download" type="button">下载日志</button>
         <label class="switch" for="log-autoscroll">
           <input type="checkbox" id="log-autoscroll" checked>
@@ -3796,7 +3956,7 @@ input[type=checkbox] { accent-color: var(--accent); }
     <div class="card section">
       <div class="section-head">
         <h2 class="section-title">日志占用与诊断包</h2>
-        <p class="section-desc">业务日志超过 5 MB、升级日志超过 2 MB 会自动轮转（各留几份），不必手动清理。</p>
+        <p class="section-desc">各日志都会自动轮转（业务 5 MB × 3、升级 2 MB × 2、服务输出 1 MB、安装 / 托盘 1 MB），不必手动清理；上限见下方每条后面的括号。</p>
       </div>
       <div class="log-diag-cols">
         <div>
@@ -4410,9 +4570,12 @@ input[type=checkbox] { accent-color: var(--accent); }
     wifi: getJson.bind(null, '/api/wifi'),
     about: getJson.bind(null, '/api/about'),
     logPath: getJson.bind(null, '/api/log_file_path'),
-    logTail: function (offset, max, level) {
+    /* v2.1.7.0（issue #93 ①）：日志文件清单（含托盘日志 / 轮转档） */
+    logs: getJson.bind(null, '/api/logs'),
+    logTail: function (offset, max, level, name) {
       var url = '/api/log_tail?offset=' + encodeURIComponent(offset) + '&max=' + encodeURIComponent(max);
       if (level) url += '&level=' + encodeURIComponent(level);
+      if (name) url += '&name=' + encodeURIComponent(name);
       return getJson(url);
     },
     login: function () { return postJson('/api/login'); },
@@ -5113,6 +5276,64 @@ input[type=checkbox] { accent-color: var(--accent); }
   var logLevel = '';  /* 当前等级筛选：'' 表示全部 */
   var logSeq = 0;     /* 审计 P3-5：请求序号 —— 只有最新一次请求的响应允许落地 */
   var logStick = true; /* v2.1.6.0（审计 P1-1）：用户是否停在日志底部（上滑 = 暂停吸底） */
+  /* v2.1.7.0（issue #93 ①）：当前查看的日志文件；空 = 业务日志（旧行为） */
+  var logFile = 'campus_login.log';
+
+  function syncLogFileUi() {
+    text($('log-file-name'), logFile || 'campus_login.log');
+    var sel = $('log-file');
+    if (!sel) return;
+    var found = false;
+    for (var i = 0; i < sel.options.length; i++) {
+      if (sel.options[i].value === logFile) { found = true; break; }
+    }
+    if (!found) logFile = 'campus_login.log';
+    sel.value = logFile;
+  }
+
+  function selectLogFile(name) {
+    var next = String(name || '').trim() || 'campus_login.log';
+    if (next === logFile) { syncLogFileUi(); return; }
+    logFile = next;
+    syncLogFileUi();
+    /* 切换文件 = 换一条流：offset / 已加载行必须清掉，不能把两个文件拼在一起。 */
+    logOffset = 0;
+    logLines = [];
+    if ($('log-box')) $('log-box').textContent = '正在读取日志...';
+    reloadLog();
+  }
+
+  function loadLogFiles() {
+    var sel = $('log-file');
+    if (!sel) return Promise.resolve();
+    return fetch('/api/logs', { cache: 'no-store', headers: { 'Accept': 'application/json' } })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        var items = (data && data.ok && data.items) || [];
+        var keep = logFile;
+        sel.innerHTML = '';
+        var seen = false;
+        items.forEach(function (it) {
+          var name = String(it.name || '');
+          if (!name) return;
+          var opt = document.createElement('option');
+          opt.value = name;
+          opt.textContent = (it.label ? it.label + '（' + name + '）' : name)
+            + (it.size_h ? ' · ' + it.size_h : '');
+          sel.appendChild(opt);
+          if (name === keep) seen = true;
+        });
+        if (!items.length) {
+          var only = document.createElement('option');
+          only.value = 'campus_login.log';
+          only.textContent = '业务日志（campus_login.log）';
+          sel.appendChild(only);
+        }
+        logFile = seen ? keep : 'campus_login.log';
+        syncLogFileUi();
+      })
+      .catch(function () { /* 读不到清单就保留默认业务日志 */ });
+  }
 
   function renderLog() {
     var box = $('log-box');
@@ -5142,9 +5363,12 @@ input[type=checkbox] { accent-color: var(--accent); }
     var seq = ++logSeq;
     if (force) { logOffset = 0; logLines = []; }
     var reqOffset = logOffset;
-    return API.logTail(reqOffset, 500, logLevel).then(function (r) {
+    var reqFile = logFile;
+    return API.logTail(reqOffset, 500, logLevel, reqFile).then(function (r) {
       if (seq !== logSeq) return;   /* 过期响应：已有更新的一次请求在路上 / 已落地 */
       if (!r || typeof r !== 'object') return;
+      if (reqFile !== logFile) return;   /* 切过文件：旧文件的响应不许落地 */
+      if (r.name && r.name !== logFile) { logFile = String(r.name); syncLogFileUi(); }
       var incoming = r.lines || [];
       if (incoming.length) {
         logLines = logLines.concat(incoming);
@@ -5179,20 +5403,24 @@ input[type=checkbox] { accent-color: var(--accent); }
     });
     var refresh = $('btn-log-refresh');
     if (refresh) refresh.addEventListener('click', function () {
+      loadLogFiles();
       reloadLog().then(function (ok) {
         if (ok === false) toast('日志刷新失败（服务没响应？）', 'error', 4000);
         else toast('日志已刷新', 'success', 2000);
       });
     });
+    /* v2.1.7.0（issue #93 ①）：切换要查看的日志文件 */
+    var fileSel = $('log-file');
+    if (fileSel) fileSel.addEventListener('change', function () { selectLogFile(fileSel.value); });
     var dl = $('btn-log-download');
     if (dl) dl.addEventListener('click', function () {
       var a = document.createElement('a');
-      a.href = '/api/log_download';
+      a.href = '/api/log_download' + (logFile ? '?name=' + encodeURIComponent(logFile) : '');
       a.rel = 'noopener';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      toast('已开始下载完整日志', 'info', 2000);
+      toast('已开始下载完整日志（' + logFile + '）', 'info', 2000);
     });
     /* —— 等级 chip 筛选：切 chip → 重拉（level 不同了 offset 不能再叠加） —— */
     var group = $('log-level-filter');
@@ -5216,6 +5444,8 @@ input[type=checkbox] { accent-color: var(--accent); }
 
   function startLogPolling() {
     if (logTimer) return;
+    syncLogFileUi();
+    loadLogFiles();          /* v2.1.7.0：先同步可切换的文件清单（失败也照旧看业务日志） */
     fetchLog(true);
     logTimer = setInterval(function () { fetchLog(false); }, POLL_LOG_MS);
   }
@@ -6180,6 +6410,10 @@ input[type=checkbox] { accent-color: var(--accent); }
         span.style.whiteSpace = 'nowrap';
         span.textContent = String(it.name) + '：' + String(it.size_h)
           + (it.rotate_hint ? '（上限 ' + String(it.rotate_hint) + '）' : '');
+        /* v2.1.7.0（issue #93 ①）：点一下就在上面的窗口里看这份日志 */
+        span.style.cursor = 'pointer';
+        span.title = '点击在日志窗口查看 ' + String(it.name);
+        span.addEventListener('click', function () { selectLogFile(String(it.name)); });
         box.appendChild(span);
       });
     }

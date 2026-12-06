@@ -5,6 +5,48 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范。
 
+## v2.1.7.0 (feature) — 2026-12-06 · 代号 `Vega`（织女星）
+
+> 主题：**日志系统第一批（issue #93 的 P0 五条）** —— 目标：同样的四个现象，只看 `campus_login.log`
+> 与一份诊断包就能定，不用再让用户单独导出文件、也不需要跑 `sc query`。
+> **API 路径与字段只增不改**（`/api/log_tail` / `/api/log_download` 新增可选 `name`）；配置结构、服务名、
+> 安装路径、自动升级链路全都没动 ✓；前端仍全内联在 `web_api.py`、零第三方依赖 ✓。
+
+### 🧾 ① 日志页可切换文件（issue #93 ①）
+- `api_get_log_tail` / `api_get_log_download` 新增可选 `name`（白名单，只认日志清单里的名字；未知 → 400）。
+  **不带 `name` 仍是业务日志**（I5 向后兼容）；返回体新增 `name` 字段（只增）。
+- 日志页工具栏加文件下拉 + 标题跟随 + 下载按所选文件；「日志占用」列表里的文件名点一下就能在窗口里看。
+- 工具栏加「诊断包」入口（脱敏诊断包仍是外发推荐入口；日志页本身不脱敏 —— 见 AGENTS §5 的有意设计）。
+
+### 🧾 ② 托盘日志进入采集面（issue #93 ②）
+- `_log_paths()` 增加用户目录来源：`%LOCALAPPDATA%\DrcomAutoLogin\tray.log`（服务以 LocalSystem 跑，
+  自己的 LOCALAPPDATA 指向 systemprofile → 新增 `auto_update.active_user_localappdata()`，用
+  WTSQueryUserToken + GetUserProfileDirectoryW 查**活动控制台用户**的目录，拿不到就跳过、不抛异常）。
+- 托盘日志与轮转档一并进 `/api/logs` 清单与 `/api/diagnostics` 诊断包；未注入 LOG_DIR（前端预览）仍返回空表。
+
+### 🧾 ③ 每次检查固定打一行判据（issue #93 ③）
+- `run_once` 每次检查开头固定一行：
+  `检查判据：方案=<名字> ssid=<实测> 本机IP=<实测> 守卫=放行/拦截(原因)/未开启/未配置白名单 退避=<...>`。
+- 以前只在**真的自动切换**时打方案名，「手动方案 / 没切换」两种情况看不到用的是哪个方案 → 用错方案登录只能
+  靠门户参数行反推 ✗。新增行对 metrics 解析无影响（不认识的行会被安全跳过 ✓）。
+
+### 🧾 ④ 轮转口径统一（issue #93 ④）
+- `installer-silent.log` 加 1 MB × 1 上限（以前只 `copy2` 归档、从不轮转 → 长期无界增长 ✗）。
+- 面板轮转提示改由 `_rotate_hints()` 从**真实常量**渲染（服务 `_attach` 注入 LOG_ROTATE_* 与 auto_update 的
+  UPGRADE_* / INSTALLER_*），改常量文案自动跟着变，不再手抄一份会漂移的展示串。
+- `install.bat` 与 `packaging/setup.iss` 的 NSSM 参数（`AppRotateFiles 1` / `AppRotateBytes 1048576`）保持两处一致，
+  并与 `web_api.NSSM_LOG_MAX_BYTES` 有冒烟同步断言。
+
+### 🧾 ⑤ upgrade.log 等级词统一成 WARNING（issue #93 ⑤）
+- `_log_upgrade` 在**写端**把 `WARN` 规范成 `WARNING`：面板等级正则只认 DEBUG/INFO/WARNING/ERROR/CRITICAL，
+  旧 `[WARN]` 行在「警告」筛选里一条都不出现 ✗（升级失败恰恰最需要看）。历史日志里的旧 `[WARN]` 行保持原样。
+
+### ✅ 验证
+- 静态冒烟：**743 / 743**（基线 730，+13：日志切换 / 未知名字 400 / 托盘日志采集 / 预览空表 / 轮转提示跟常量 /
+  installer 超限轮转 / NSSM 两处同步 / WARN→WARNING 行为级 / 判据行与拦截原因）。
+- HTTP 冒烟：**68 / 68**（+3：`/api/log_tail?name=` 200 + 正确行 / 未知名字 400 / `/api/log_download?name=` 文件名与内容对得上）。
+- 本版只改日志读取来源与文案（+ 两个只增的可选参数），安装 / 服务 / NSSM 行为未变；真机侧仍需按 §4 看一遍
+  `logs\campus_login.log` 与 `logs\service_stderr.log`（下一批发版时补真机截图 / 日志证据）。
 ## v2.1.6.2 (fix) — 2026-12-06 · 代号 `Vega`（织女星）
 
 > 主题：**修 v2.1.6.1 发版后暴露的两个缺陷（issue #91 / #92）** ——
