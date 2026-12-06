@@ -416,6 +416,43 @@ check("v2.0.8.0 空输入 / 非法 days 不炸",
       _mx.summarize([], 1000, days=7)["checks"] == 0
       and _mx.summarize([], 1000, days="abc")["days"] == 7)
 
+# ---- v2.1.7.1（issue #93 ⑥ / PR-A）：日志行格式 v2（毫秒 + 线程段）读端兼容 ----
+# 写端还没换（PR-B 才加 Formatter）—— 这里先保证「读端两种都能认出、统计逐项相等」。
+_v1_lines = [
+    "[2026-09-28 07:28:05] [INFO] 开始检查 (reason=periodic)",
+    "[2026-09-28 07:28:05] [INFO] 网络已可达（第 2 次尝试，耗时 0.02s）",
+    "[2026-09-28 07:28:06] [INFO] 登录成功: Portal协议认证成功！",
+    "[2026-09-28 08:00:00] [INFO] 开始检查 (reason=periodic)",
+    "[2026-09-28 08:00:00] [INFO] 已在线，无需登录",
+    "[2026-09-28 08:30:00] [INFO] 开始检查 (reason=periodic)",
+    "[2026-09-28 08:30:00] [WARNING] 网络位置未知（读不到 Wi-Fi 名与本机地址），跳过本次检查",
+]
+_v2_lines = [
+    "[2026-09-28 07:28:05.012] [INFO] [thread: startup-trigger] 开始检查 (reason=periodic)",
+    "[2026-09-28 07:28:05.345] [INFO] [thread: startup-trigger] 网络已可达（第 2 次尝试，耗时 0.02s）",
+    "[2026-09-28 07:28:06.789] [INFO] [thread: startup-trigger] 登录成功: Portal协议认证成功！",
+    "[2026-09-28 08:00:00.001] [INFO] [thread: periodic-check] 开始检查 (reason=periodic)",
+    "[2026-09-28 08:00:00.002] [INFO] [thread: periodic-check] 已在线，无需登录",
+    "[2026-09-28 08:30:00.500] [INFO] [thread: periodic-check] 开始检查 (reason=periodic)",
+    "[2026-09-28 08:30:00.900] [WARNING] [thread: periodic-check] 网络位置未知（读不到 Wi-Fi 名与本机地址），跳过本次检查",
+]
+_v1_sum = _mx.summarize(_mx.group_cycles(_mx.parse_log_lines(_v1_lines)),
+                        _mx._parse_ts("2026-09-28 09:00:00"), days=7)
+_v2_sum = _mx.summarize(_mx.group_cycles(_mx.parse_log_lines(_v2_lines)),
+                        _mx._parse_ts("2026-09-28 09:00:00"), days=7)
+check("v2.1.7.1 日志格式 v2 读端：毫秒 + [thread: …] 与 v1 统计逐项相等（换写端前先兼容）",
+      _v1_sum == _v2_sum, repr((_v1_sum, _v2_sum)))
+_v2_ev = _mx.parse_log_lines([_v2_lines[0]])[0]
+check("v2.1.7.1 日志格式 v2 读端：解析出毫秒 / 线程名，正文不被线程段污染",
+      (_v2_ev["ms"], _v2_ev["thread"], _v2_ev["text"])
+      == (12, "startup-trigger", "开始检查 (reason=periodic)"),
+      repr(_v2_ev))
+_v1_bracket = _mx.parse_log_lines([
+    "[2026-09-28 07:28:05] [INFO] [AUTO] 方括号开头的旧消息"])[0]
+check("v2.1.7.1 日志格式 v2 读端：v1 消息以 [ 开头也不会被误吃成线程段",
+      _v1_bracket["thread"] is None and _v1_bracket["text"] == "[AUTO] 方括号开头的旧消息",
+      repr(_v1_bracket))
+
 # ---- v2.0.8.1：安装器中止回滚 → 「半新半旧」→ 服务起不来（真机 2026-09-28 实测）----
 # installer-silent.log：
 #   09:25:48.922  DeleteFile: The existing file appears to be in use (5). Retrying.
@@ -4817,6 +4854,32 @@ check("维护 R5-J6：build.ps1 不再硬编码 AppVersionText 版本字面量�
       and "Stop-Build" in _r5_build_ps1
       and "$AppVersionText = 'v' +" in _r5_build_ps1,
       "read_logic=%s" % ("version.py" in _r5_build_ps1))
+
+# ---- v2.1.7.1：安装被 SmartScreen / 智能应用控制拦截的处置 + 可选代码签名 ----
+_signing_doc = pathlib.Path("docs/SIGNING.md")
+_signing_ps1 = pathlib.Path("packaging/build.ps1").read_text(encoding="utf-8-sig")
+_signing_wf = pathlib.Path(".github/workflows/build-installer.yml").read_text(encoding="utf-8")
+_signing_readme = pathlib.Path("README.md").read_text(encoding="utf-8", errors="replace")
+check("v2.1.7.1 签名：构建脚本支持可选签名（没配证书时不改变出包行为）",
+      "DRCOM_SIGN_PFX" in _signing_ps1 and "DRCOM_SIGN_THUMBPRINT" in _signing_ps1
+      and "signtool" in _signing_ps1
+      and "未配置代码签名" in _signing_ps1
+      and "已配置代码签名，但找不到 signtool.exe" in _signing_ps1,
+      "build.ps1 签名钩子")
+check("v2.1.7.1 签名：CI 用 secrets 可选签名，未配置时整步跳过（开源用户零影响）",
+      "DRCOM_SIGN_PFX_BASE64" in _signing_wf and "DRCOM_SIGN_PASSWORD" in _signing_wf
+      and "if: env.DRCOM_SIGN_PFX_BASE64 != ''" in _signing_wf
+      and "Sign installer (optional)" in _signing_wf)
+check("v2.1.7.1 拦截处置文档：SAC / SmartScreen / Defender / WDAC 都写了，且给出签名方案对比",
+      _signing_doc.is_file()
+      and all(k in _signing_doc.read_text(encoding="utf-8")
+              for k in ("智能应用控制", "SmartScreen", "Defender", "WDAC", "EV", "OV",
+                        "Azure Trusted Signing", "Unblock-File")))
+check("v2.1.7.1 签名：证书 / 私钥文件被 .gitignore 覆盖（永不入库）",
+      all(k in pathlib.Path(".gitignore").read_text(encoding="utf-8")
+          for k in ("*.pfx", "*.p12", "*.pvk")))
+check("v2.1.7.1 README 常见问题：指向 docs/SIGNING.md（并给出 Q7 判断入口）",
+      "Q7" in _signing_readme and "docs/SIGNING.md" in _signing_readme)
 _r5_versioning = pathlib.Path("docs/VERSIONING.md").read_text(encoding="utf-8")
 check("维护 R5-J6：docs/VERSIONING.md 把 build.ps1 列为「自动读取，无需手改」",
       "自动读取" in _r5_versioning
@@ -6197,7 +6260,7 @@ for _rel in ("password.txt", "config.json", "logs/campus_login.log",
 import version
 iss = pathlib.Path("packaging/setup.iss").read_text(encoding="utf-8", errors="replace")
 check("版本一致 version.py vs setup.iss", ('#define MyAppVersion "%s"' % version.VERSION) in iss)
-check("版本 = 2.1.7.0", version.VERSION == "2.1.7.0", version.VERSION)
+check("版本 = 2.1.7.1", version.VERSION == "2.1.7.1", version.VERSION)
 check("v2.1.0.0 代号跟着版本线走（2.1 = Vega 织女星，且 setup.iss 同步）",
       version.VERSION.startswith("2.1.") and version.CODENAME == "Vega"
       and version.CODENAME_CN == "织女星" and '#define MyAppCodename "Vega"' in iss,

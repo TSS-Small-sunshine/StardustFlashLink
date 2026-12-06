@@ -52,6 +52,10 @@ jobs:
       REPO_SLUG: ${{ github.repository }}
       COMMIT_SHA: ${{ github.sha }}
       RUN_NUMBER: ${{ github.run_number }}
+      # v2.1.7.1：代码签名（可选）—— 没配 secrets 时为空串，签名步骤自动跳过
+      # 配法与证书方案见 docs/SIGNING.md；证书永远不进仓库
+      DRCOM_SIGN_PFX_BASE64: ${{ secrets.DRCOM_SIGN_PFX_BASE64 }}
+      DRCOM_SIGN_PASSWORD: ${{ secrets.DRCOM_SIGN_PASSWORD }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -480,6 +484,34 @@ jobs:
         run: |
           & "$env:ISCC" "/DMyAppVersion=$env:APP_VERSION" "packaging\setup.iss"
           if ($LASTEXITCODE -ne 0) { throw "ISCC 编译失败（退出码 $LASTEXITCODE）" }
+
+      # ============================================================
+      #   可选代码签名（v2.1.7.1）：解决 SmartScreen / 智能应用控制拦截
+      #   没有配置 secrets 时整步跳过 —— 不配也能正常出未签名包。
+      #   secrets：DRCOM_SIGN_PFX_BASE64（pfx 的 base64）+ DRCOM_SIGN_PASSWORD
+      # ============================================================
+      - name: Sign installer (optional)
+        if: env.DRCOM_SIGN_PFX_BASE64 != ''
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $pfx = Join-Path $env:RUNNER_TEMP "codesign.pfx"
+          try {
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:DRCOM_SIGN_PFX_BASE64))
+            $signtool = @(
+              (Get-Command signtool.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source -ErrorAction SilentlyContinue),
+              (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue | Where-Object { $_.FullName -match '\\x64\\' } | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName)
+            ) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+            if (-not $signtool) { throw "runner 上找不到 signtool.exe（缺 Windows SDK）" }
+            $exe = Get-ChildItem "packaging\output\*.exe" | Select-Object -First 1
+            & $signtool sign /f $pfx /p $env:DRCOM_SIGN_PASSWORD /fd sha256 /tr http://timestamp.digicert.com /td sha256 /v $exe.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool sign 失败（$LASTEXITCODE）" }
+            & $signtool verify /pa /v $exe.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool verify 失败（$LASTEXITCODE）" }
+            Write-Host "已签名并校验通过：$($exe.Name)"
+          } finally {
+            if (Test-Path -LiteralPath $pfx) { Remove-Item -LiteralPath $pfx -Force }
+          }
 
       - name: Verify installer
         shell: pwsh

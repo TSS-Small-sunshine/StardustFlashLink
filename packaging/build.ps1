@@ -814,6 +814,70 @@ try {
         )
     }
 
+    # ============================================================
+    #   步骤 10.5 - 可选代码签名（v2.1.7.1）
+    #
+    #   为什么需要：未签名安装包在 Win11 上会被 SmartScreen 提示
+    #   「Windows 已保护你的电脑」，开了「智能应用控制（SAC）」的机器甚至直接拦。
+    #   签名是分发给别人的长期解；本机自用不需要（详见 docs/SIGNING.md）。
+    #
+    #   没配证书 -> 只提示、照常出包（行为与之前完全一致）。
+    #   配了证书 -> 用 signtool 签名 + 校验；失败就让构建失败（避免「以为签了」）。
+    #
+    #   用法：
+    #     $env:DRCOM_SIGN_PFX / $env:DRCOM_SIGN_PASSWORD     （pfx 文件）
+    #     $env:DRCOM_SIGN_THUMBPRINT                          （证书已装进证书存储 / 硬件令牌）
+    #     可选 $env:DRCOM_SIGN_TIMESTAMP（默认 DigiCert 时间戳）
+    # ============================================================
+    $SignPfx   = $env:DRCOM_SIGN_PFX
+    $SignThumb = $env:DRCOM_SIGN_THUMBPRINT
+    $SignPwd   = $env:DRCOM_SIGN_PASSWORD
+    $SignTsUrl = if ($env:DRCOM_SIGN_TIMESTAMP) { $env:DRCOM_SIGN_TIMESTAMP } else { 'http://timestamp.digicert.com' }
+    if (-not $SignPfx -and -not $SignThumb) {
+        Write-Info '未配置代码签名（DRCOM_SIGN_PFX / DRCOM_SIGN_THUMBPRINT 均为空）-- 本次出包不签名。'
+        Write-Info '  未签名安装包可能被 SmartScreen 提示 / 被「智能应用控制」拦截；处置与签名配置见 docs/SIGNING.md'
+    } else {
+        $signtoolCandidates = @(
+            (Get-Command signtool.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source -ErrorAction SilentlyContinue),
+            (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin\10.0.22621.0\x64\signtool.exe')
+        )
+        $sdkRoot = Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin'
+        if (Test-Path -LiteralPath $sdkRoot -PathType Container) {
+            $signtoolCandidates += @(Get-ChildItem -LiteralPath $sdkRoot -Directory -ErrorAction SilentlyContinue |
+                Sort-Object Name -Descending |
+                ForEach-Object { Join-Path $_.FullName 'x64\signtool.exe' })
+        }
+        $signtool = $signtoolCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+        if (-not $signtool) {
+            Stop-Build -Message '已配置代码签名，但找不到 signtool.exe' -Hint @(
+                '        安装 Windows SDK（含「Windows SDK Signing Tools」）后重试；',
+                '        或临时清空 DRCOM_SIGN_PFX / DRCOM_SIGN_THUMBPRINT 以出未签名包。'
+            )
+        }
+        foreach ($f in $built) {
+            Write-Info ('正在签名: ' + $f.FullName)
+            if ($SignPfx) {
+                & $signtool sign /f $SignPfx /p $SignPwd /fd sha256 /tr $SignTsUrl /td sha256 /v $f.FullName
+            } else {
+                & $signtool sign /sha1 $SignThumb /fd sha256 /tr $SignTsUrl /td sha256 /v $f.FullName
+            }
+            if ($LASTEXITCODE -ne 0) {
+                Stop-Build -Message ('代码签名失败（signtool 退出码 ' + $LASTEXITCODE + '）') -Hint @(
+                    '        检查证书路径 / 密码 / 证书指纹是否正确，以及时间戳服务是否可达。'
+                )
+            }
+            & $signtool verify /pa /v $f.FullName | Out-Null
+            if ($LASTEXITCODE -ne 0) {
+                Stop-Build -Message ('签名后校验失败（signtool verify 退出码 ' + $LASTEXITCODE + '）') -Hint @(
+                    '        确认证书链完整、时间戳有效；不要用过期证书。'
+                )
+            }
+            $sigInfo = Get-AuthenticodeSignature -LiteralPath $f.FullName
+            Write-Info ('  签名状态: ' + $sigInfo.Status)
+        }
+        Write-Info '代码签名完成（已校验）。'
+    }
+
     Write-Host '============================================================'
     Write-Info '构建完成!'
     foreach ($f in $built) {

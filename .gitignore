@@ -2,6 +2,11 @@
 password.txt
 # v2.1.1.0：按方案分的密码文件（多网络多账号）—— 每一个都不能入库 ✗
 password.*.txt
+# 代码签名证书 / 私钥永远不入库（详见 docs/SIGNING.md）
+*.pfx
+*.p12
+*.pvk
+
 config.json
 
 # ---- 临时诊断脚本（v2.0.2 启动崩溃 dry-run 产物，已在 hotfix/v2.0.2.2 删除）----
