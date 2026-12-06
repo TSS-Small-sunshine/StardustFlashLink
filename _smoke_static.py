@@ -1481,6 +1481,73 @@ check("v2.1.6.1 周期自检的 watcher 提到循环外：跑两轮只建 1 个�
       _w81_count[0] == 1 and _w81_reasons == ["periodic", "periodic"],
       repr((_w81_count[0], _w81_reasons)))
 
+# ---- v2.1.6.2（issue #92）：真断连后重连到同一地址 / 同名 Wi-Fi 仍要即时检查 ----
+# 现象 3 挡住的是「1 次瞬时空读」的假变化；真断网会**连续**读到空，重连回同一地址必须能触发，
+# 否则自动登录从秒级退化成等一个周期（默认 30 分钟）。
+check("v2.1.6.2 断连判定阈值：连续空读次数 >= 2（1 次瞬时空读仍算噪声）",
+      svc.DISCONNECT_EMPTY_READS >= 2, repr(svc.DISCONNECT_EMPTY_READS))
+_w92a = svc.NetworkWatcher()
+_w92a_seq = [_w92a.observe_address("10.0.0.5")[0], _w92a.observe_address("")[0],
+             _w92a.observe_address("10.0.0.5")[0]]
+check("v2.1.6.2 网络监视：1 次瞬时空读仍按噪声处理（现象 3 不回潮）",
+      _w92a_seq == [True, False, False] and _w92a.address == "10.0.0.5", repr(_w92a_seq))
+_w92b = svc.NetworkWatcher()
+_w92b.observe_address("10.0.0.5")
+_w92b.observe_address("")
+_w92b.observe_address("")
+_w92b_changed, _w92b_why = _w92b.observe_address("10.0.0.5")
+check("v2.1.6.2 网络监视：连续空读 = 真断连，重连回同一地址要立刻检查",
+      _w92b_changed is True and "断开后恢复" in _w92b_why, repr((_w92b_changed, _w92b_why)))
+_w92c = svc.NetworkWatcher()
+check("v2.1.6.2 网络监视：换地址照常触发；未播种时首次拿到地址仍立刻检查一次",
+      _w92c.observe_address("10.0.0.5")[0] is True
+      and _w92c.observe_address("10.0.0.9")[0] is True)
+_w92s = svc.NetworkWatcher()
+_w92s.observe_ssid("Campus-WiFi")
+_w92s_seq = [_w92s.observe_ssid("")[0], _w92s.observe_ssid("")[0],
+             _w92s.observe_ssid("Campus-WiFi")[0]]
+check("v2.1.6.2 网络监视：Wi-Fi 名连续读不到后连回同名 → 也算「断开后恢复」",
+      _w92s_seq == [False, False, True], repr(_w92s_seq))
+
+# 端到端：run_periodic 的 netwatch 小步循环真的把「连续空读后同地址恢复」变成一次即时检查
+_w92_saved = {k: getattr(svc, k, None) for k in
+              ("_load_config", "run_once", "STOP_EVENT", "NETWATCH_TICK_SEC",
+               "compute_periodic_wait_sec", "logger", "_set_state")}
+_w92_ip_saved = _proto.primary_local_ip
+_w92_ssid_saved = _proto.get_current_ssid
+_w92_reasons = []
+_w92_states = {}
+_w92_seq = ["10.0.0.5", "", "", "10.0.0.5"]   # 播种 → 连续两次空读 → 同一地址恢复
+
+
+def _ip92(*a, **k):
+    return _w92_seq.pop(0) if _w92_seq else "10.0.0.5"
+
+
+def _run92(reason):
+    _w92_reasons.append(reason)
+    svc.STOP_EVENT.set()
+
+
+svc._load_config = lambda: {"auto_check_enabled": True, "auto_check_interval_min": 30,
+                            "host": "172.16.80.3", "port": 80}
+svc.run_once = _run92
+svc.STOP_EVENT = threading.Event()
+svc.NETWATCH_TICK_SEC = 0.01
+svc.compute_periodic_wait_sec = lambda *a, **k: 0.05
+svc.logger = _QuietLogger81()
+svc._set_state = lambda **k: _w92_states.update(k)
+_proto.primary_local_ip = _ip92
+_proto.get_current_ssid = lambda: ""
+svc.run_periodic()
+_proto.primary_local_ip = _w92_ip_saved
+_proto.get_current_ssid = _w92_ssid_saved
+for _k92, _v92 in _w92_saved.items():
+    setattr(svc, _k92, _v92)
+check("v2.1.6.2 端到端：断连（连续空读）后同地址恢复 → run_periodic 立刻跑一次 netwatch 检查",
+      _w92_reasons == ["netwatch"] and "断开后恢复" in (_w92_states.get("last_net_change_why") or ""),
+      repr((_w92_reasons, _w92_states.get("last_net_change_why"))))
+
 # --- 现象 1/2a：只有「按 Wi-Fi 切方案」或「守卫按 Wi-Fi 名」才值得等名字 ---
 check("v2.1.6.1 值不值得等 Wi-Fi 名：只看配置里的两条判据（纯逻辑）",
       svc._ssid_matters_for_check({"profiles_auto_switch": True, "profiles": {"宿舍": {}}}) is True
@@ -3108,12 +3175,15 @@ _r2_wrap_txt = au._build_update_wrapper(
     r"C:\T\StardustFlashLink-Setup-v9.9.9.exe", r"D:\App", r"C:\T\l.log", r"C:\T\r.txt", "MyTask",
     python_path=r"C:\App\python\python.exe", probe_path=r"C:\T\drcom_health_probe.py", ui_port=8848,
     backup_dir=r"D:\App\backup\1.2.3", rollback_path=r"C:\T\drcom_rollback.py")
-check("维护 R2-A2b：执行器先归因端口占用（find FATAL/bind），再决定回滚；USELESS 判定在 after-rollback 探针之后",
-      _r2_wrap_txt.index('find /i "FATAL"') < _r2_wrap_txt.index("--tag auto")
-      and _r2_wrap_txt.index('find /i "bind"') < _r2_wrap_txt.index("--tag auto")
+check("维护 R2-A2b：执行器先归因端口占用（内嵌 Python 按字节 grep FATAL/bind，不依赖 PATH 里的 find）",
+      "b'fatal' in s" in _r2_wrap_txt and "b'bind' in s" in _r2_wrap_txt
+      and "service_stderr.log" in _r2_wrap_txt
+      and 'find /i "FATAL"' not in _r2_wrap_txt
+      and 'set "FIND=%SystemRoot%' in _r2_wrap_txt
       and _r2_wrap_txt.index("health=PORT_BUSY") < _r2_wrap_txt.index("--tag auto")
       and _r2_wrap_txt.index("rollback=USELESS") > _r2_wrap_txt.index("--tag after-rollback")
-      and _r2_wrap_txt.index('find /i "rollback=OK"') > _r2_wrap_txt.index("--tag after-rollback")
+      and '"%FIND%" /i "rollback=OK"' in _r2_wrap_txt
+      and _r2_wrap_txt.index('"%FIND%" /i "rollback=OK"') > _r2_wrap_txt.index("--tag after-rollback")
       and '"%APP%' in _r2_wrap_txt,
       "PORT_BUSY@%d auto@%d after@%d" % (_r2_wrap_txt.index("health=PORT_BUSY"),
                                          _r2_wrap_txt.index("--tag auto"),
@@ -4972,15 +5042,22 @@ if os.name == "nt":
     _k327 = _ctypes7.windll.kernel32
     _k327.CreateMutexW.restype = _ctypes7.c_void_p
     _mut7 = _k327.CreateMutexW(None, False, _tray.MUTEX_NAME)
+    # issue #91：中文 Windows 上子进程 stdout 是管道 → Python 按本地代码页（cp936）编码，
+    # 父进程再按 UTF-8 解码就全是 \ufffd，后面所有中文断言都会静默失效。
+    # 显式给子进程 PYTHONIOENCODING=utf-8，并加一条「解码后无乱码」的前置断言兜底。
+    _env7 = dict(os.environ)
+    _env7["PYTHONIOENCODING"] = "utf-8"
     try:
         _proc7 = subprocess.run(
             [sys.executable, os.path.join(os.getcwd(), "tray.py"), "--self-test"],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90)
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=90, env=_env7)
         _rc7 = _proc7.returncode
     finally:
         if _mut7:
             _k327.CloseHandle(_mut7)
     _out7 = _proc7.stdout.decode("utf-8", errors="replace")
+    check("维护 R7-C28（行为级）：子进程输出解码后不含 \ufffd（中文断言不会静默失效）",
+          "\ufffd" not in _out7, repr(_out7[-160:]))
     check("维护 R7-C28（行为级）：托盘在运行时 --self-test 退出码 = 7（SKIP，不再假通过）",
           _rc7 == 7, "rc=%s stdout=%r" % (_rc7, _out7[-200:]))
     check("维护 R7-C28（行为级）：明确输出「自检跳过」原因（不是静默返回）",
@@ -5978,7 +6055,7 @@ for _rel in ("password.txt", "config.json", "logs/campus_login.log",
 import version
 iss = pathlib.Path("packaging/setup.iss").read_text(encoding="utf-8", errors="replace")
 check("版本一致 version.py vs setup.iss", ('#define MyAppVersion "%s"' % version.VERSION) in iss)
-check("版本 = 2.1.6.1", version.VERSION == "2.1.6.1", version.VERSION)
+check("版本 = 2.1.6.2", version.VERSION == "2.1.6.2", version.VERSION)
 check("v2.1.0.0 代号跟着版本线走（2.1 = Vega 织女星，且 setup.iss 同步）",
       version.VERSION.startswith("2.1.") and version.CODENAME == "Vega"
       and version.CODENAME_CN == "织女星" and '#define MyAppCodename "Vega"' in iss,
@@ -6222,6 +6299,9 @@ check("v2.1.4.0 OOBE：样式复用弹窗体系（.oobe-card / 步骤点 / 转�
       and "@keyframes oobeSpin" in _page_v214)
 check("v2.1.4.0 OOBE：按步骤切换的按钮尊重 hidden（.btn 的 inline-flex 会覆盖 UA 的 display:none）",
       ".oobe .btn[hidden] { display: none; }" in _page_v214)
+check("v2.1.6.2 OOBE：验证超时跟 network_wait_timeout_sec 走（慢但合法的首查不再被 30 秒误报失败）",
+      "waitSec * 1000 + 15000" in _page_v214
+      and "等了 30 秒还没拿到登录结果" not in _page_v214)
 
 # —— ② OOBE 后端判定：四种状态都测行为（含读盘异常不许 500）——
 import web_api as _wa_v214  # noqa: E402

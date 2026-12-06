@@ -2,7 +2,7 @@
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 """
-联网_service.py — 星尘闪连 (Stardust Flash Link) — Dr.COM 校园网自动登录（Web UI 配置版 v2.1.6.1）
+联网_service.py — 星尘闪连 (Stardust Flash Link) — Dr.COM 校园网自动登录（Web UI 配置版 v2.1.6.2）
 
 架构
     主线程：阻塞在 ThreadingHTTPServer 上，提供 Web UI 与 REST API。
@@ -843,6 +843,10 @@ NETWATCH_TICK_SEC = 5
 NETWATCH_SSID_EVERY_TICKS = 12
 # v2.1.6.1（issue #81 复核）：网络变化触发时若别的检查正持 RUN_LOCK，最多再等这么多跳（约 30s）
 NETWATCH_LOCK_RETRY_TICKS = 6
+# v2.1.6.2（issue #92）：**连续** N 次空读才算真断连 —— 1 次瞬时空读仍当噪声（现象 3 不回潮），
+# 但断网期间会连续读到空，重连回同一地址 / 同名 Wi-Fi 时要能立刻补一次检查（否者退化成等一个周期）。
+# 地址每 NETWATCH_TICK_SEC(5s) 一跳 → 2 次 ≈ 10 秒；Wi-Fi 名每 12 跳探一次 → 2 次 ≈ 2 分钟。
+DISCONNECT_EMPTY_READS = 2
 
 
 class NetworkWatcher:
@@ -854,22 +858,32 @@ class NetworkWatcher:
     def __init__(self):
         self.address = None
         self.ssid = None
+        # v2.1.6.2（issue #92）：连续空读计数 —— 区分「瞬时空读（噪声）」与「真断连」
+        self.address_empty_reads = 0
+        self.ssid_empty_reads = 0
 
     def observe_address(self, address):
         """看主用地址变没变 → `(要立刻检查吗, 原因说明)` ✓。
 
-        v2.1.6.1（issue #81 / 现象 3）：空读**不覆盖记忆**（与 observe_ssid 同口径）——
-        旧实现某次 `primary_local_ip()` 瞬时返回 "" 会把记住的真实地址清成 ""，
-        下一跳拿回同一个地址就被判成「刚连上网」→ 必然多触发一次检查 ✗。
-        真机证据：14 分钟里 7 次「（无）→ 同一个地址」的假网络变化。
+        v2.1.6.1（issue #81 / 现象 3）：空读**不覆盖记忆** —— 旧实现某次
+        `primary_local_ip()` 瞬时返回 "" 会把记住的真实地址清成 ""，下一跳拿回同一个
+        地址就被判成「刚连上网」→ 必然多触发一次检查 ✗（真机 14 分钟 7 次假变化）。
+        v2.1.6.2（issue #92）：但「**连续**空读」= 真的断网了（路由器重启 / 网线拔掉）——
+        这时重连回**同一个地址**必须能触发检查，否则自动登录从秒级退化成等一个周期
+        （默认 30 分钟）。用 `DISCONNECT_EMPTY_READS` 把两者分开 ✓。
         """
         if not address:
-            return False, ""            # 读不到地址就不乱判 ✓（不覆盖记忆 ✓）
-        previous = self.address
-        if previous == address:
+            self.address_empty_reads += 1   # 只在内存里记一笔，不改 address ✓
             return False, ""
+        previous = self.address
+        disconnected = self.address_empty_reads >= DISCONNECT_EMPTY_READS
+        self.address_empty_reads = 0
         self.address = address
-        # 只有「拿到了地址」才算刚连上网 ✓；断网（变成空）不折腾（真查也会被守卫拦住 ✓）
+        if previous == address:
+            if not disconnected:
+                return False, ""            # 1 次瞬时空读 → 仍是噪声 ✓
+            return True, "本机地址 {} 断开后恢复".format(address)
+        # 只有「拿到了新地址」才算刚连上网 ✓；断网（变成空）不折腾（真查也会被守卫拦住 ✓）
         return True, "本机地址 {} → {}".format(previous or "（无）", address)
 
     def observe_ssid(self, ssid):
@@ -879,13 +893,19 @@ class NetworkWatcher:
         旧注释假设「启动那次已经查过」，但启动检查在 WLAN 就绪前跑时可能判不出位置 /
         方案而被跳过 ✗；此时「名字终于就绪」是唯一能把那次检查补回来的事件，
         否则要干等一个周期（默认 30 分钟）✗。watcher 整个线程一份 → 每线程只发生一次 ✓。
+        v2.1.6.2（issue #92）：连续空读（= 真断连）后连回**同名** Wi-Fi 也要触发 ✓。
         """
         if not ssid:
-            return False, ""            # 读不到名字就不乱判 ✓（与守卫的 fail-open 同口径 ✓）
-        previous = self.ssid
-        if previous == ssid:
+            self.ssid_empty_reads += 1  # 读不到名字就不乱判 ✓（不覆盖记忆 ✓）
             return False, ""
+        previous = self.ssid
+        reconnected = self.ssid_empty_reads >= DISCONNECT_EMPTY_READS
+        self.ssid_empty_reads = 0
         self.ssid = ssid
+        if previous == ssid:
+            if not reconnected:
+                return False, ""            # 1 次读不到 = 噪声 ✓
+            return True, "Wi-Fi 名 {} 断开后恢复".format(ssid)
         if previous is None:
             return True, "Wi-Fi 名首次就绪（{}）".format(ssid)
         return True, "Wi-Fi {} → {}".format(previous, ssid)

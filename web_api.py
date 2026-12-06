@@ -5452,7 +5452,7 @@ input[type=checkbox] { accent-color: var(--accent); }
        - 第 2 步失败可原地重试，退出去也能在「配置」页里手改。
      ============================================================ */
   var OOBE_DISMISS_KEY = 'drcom-oobe-dismissed';
-  var OOBE_VERIFY_MS = 30000;
+  var OOBE_VERIFY_MS = 30000;   /* v2.1.6.2：验证时按 network_wait_timeout_sec 动态放宽（见 oobeVerify） */
   var oobeStep = 1;
   var oobeTimer = null;
   var oobeClosed = false;   /* 审计 P2-9：弹层被关掉后，迟到的验证回调不许再改界面 / 起轮询 */
@@ -5579,7 +5579,17 @@ input[type=checkbox] { accent-color: var(--accent); }
     text($('oobe-verify-desc'), '通常几秒内出结果；如果校园网要求先连 Wi-Fi，请确认已连上校园网。');
     var result = $('oobe-result');
     if (result) { result.hidden = true; result.className = 'oobe-result'; }
+    /* v2.1.6.2（issue #92 顺带）：超时不能写死 30 秒 —— run_once 的 wait_network 最长可等
+       network_wait_timeout_sec（默认 60 秒），一次「慢但合法」的首查会在 30 秒被误报成失败。
+       读一次配置按「等待预算 + 15 秒」算；读不到配置就退回 30 秒默认值。 */
+    OOBE_VERIFY_MS = 30000;
     oobeDeadline = Date.now() + OOBE_VERIFY_MS;
+    API.config().then(function (c) {
+      var waitSec = Number(c && c.network_wait_timeout_sec);
+      if (!isFinite(waitSec) || waitSec <= 0) waitSec = 60;
+      OOBE_VERIFY_MS = Math.max(30000, waitSec * 1000 + 15000);
+      oobeDeadline = Date.now() + OOBE_VERIFY_MS;
+    }).catch(function () { /* 读不到配置就按默认 30 秒 */ });
     API.status().then(function (s) {
       oobeBaselineCheckAt = (s && s.last_check_at) || '';
       return API.login();
@@ -5597,7 +5607,7 @@ input[type=checkbox] { accent-color: var(--accent); }
   function oobePoll() {
     if (oobeClosed || oobeStep !== 2) return;
     if (Date.now() > oobeDeadline) {
-      oobeFail('等了 30 秒还没拿到登录结果');
+      oobeFail('等了 ' + Math.round(OOBE_VERIFY_MS / 1000) + ' 秒还没拿到登录结果');
       return;
     }
     API.status().then(function (s) {
