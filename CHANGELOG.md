@@ -5,6 +5,34 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 本项目遵循 [语义化版本](https://semver.org/lang/zh-CN/) 规范。
 
+## v2.1.7.1 (fix) — 2026-12-06 · 代号 `Vega`（织女星）
+
+> 主题：两件跟「发出去能不能装」有关的事 —— **⑥ 日志格式 v2 的读端先兼容**（为写端 PR-B 铺路，
+> 顺序反了面板统计会静默归零）；**安装被 Windows 拦截的处置 + 可选代码签名**（回答「要不要做签名」：
+> 本机自用不用，分发给别人建议做）。
+
+### 🧾 ① 日志格式 v2 读端兼容（issue #93 ⑥ / PR-A）
+- `metrics._TS_RE` 现在同时认两种行：
+  - v1（≤ v2.1.7.0）：`[YYYY-MM-DD HH:MM:SS] [LEVEL] 消息`
+  - v2（PR-B 写端起）：`[YYYY-MM-DD HH:MM:SS.mmm] [LEVEL] [thread: 线程名] 消息`
+- 事件新增 `ms` / `thread` 字段（只增），`text` 仍是消息正文；v1 消息以 `[` 开头的也不会被误吃成线程段。
+- **本次只改读端**：写端（Formatter 加毫秒 / 线程段）留到 PR-B，顺序不能反（先写后读会让面板统计静默归零 ✗）。
+- 断言：同一批事件 v1 / v2 两种写法 → `summarize` 结果逐项相等；v2 解析出 ms / thread；v1 方括号消息不受影响。
+
+### 🧾 ② 安装被拦截的处置 + 可选代码签名（回答「我要做签名吗」）
+- 新增 `docs/SIGNING.md`：先分清 **SmartScreen / 智能应用控制（SAC）/ Defender 误报 / 企业 WDAC** 四种拦截，
+  再按「本机自用」与「分发给别人」给不同解法；含 OV / EV / 自签名 / Azure Trusted Signing 的对比与成本。
+- `packaging/build.ps1` 支持**可选签名**：`DRCOM_SIGN_PFX` + `DRCOM_SIGN_PASSWORD` 或
+  `DRCOM_SIGN_THUMBPRINT`（硬件令牌）→ `signtool sign` + `verify`；没配证书只提示、出包行为完全不变。
+- CI（`build-installer.yml`）支持 **secrets 可选签名**（`DRCOM_SIGN_PFX_BASE64` / `DRCOM_SIGN_PASSWORD`），
+  没配时整步跳过，开源用户 / 无证书构建零影响。
+- README 常见问题新增 Q7（先判断是哪一种拦截 → 对应处理 → 签名的适用场景）；
+  `.gitignore` 忽略 `*.pfx` / `*.p12` / `*.pvk`（证书与私钥永不入库）。
+- 注意：签名**不改变**服务名 / AppId / 安装路径 / 配置 / 升级链路；证书与密码永不入库、不进日志、不进诊断包。
+
+### ✅ 验证
+- 静态冒烟：**751 / 751**（基线 743，+8：v2 读端 3 条 + 签名 / 文档 / 忽略 / README 5 条）。
+- HTTP 冒烟：**68 / 68**（本版未改接口）。
 ## v2.1.7.0 (feature) — 2026-12-06 · 代号 `Vega`（织女星）
 
 > 主题：**日志系统第一批（issue #93 的 P0 五条）** —— 目标：同样的四个现象，只看 `campus_login.log`

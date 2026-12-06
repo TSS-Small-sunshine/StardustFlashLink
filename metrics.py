@@ -31,7 +31,16 @@ DEFAULT_DAYS = 7
 MAX_DAYS = 30
 LATENCY_TIMEOUT = 3.0
 
-_TS_RE = re.compile(r"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]\s*\[(\w+)\]\s?(.*)$")
+# 日志行格式 v1（≤ v2.1.7.0）：[YYYY-MM-DD HH:MM:SS] [LEVEL] 消息
+# 日志行格式 v2（v2.1.7.x 起，PR-B 只改写端）：[YYYY-MM-DD HH:MM:SS.mmm] [LEVEL] [thread: <线程名>] 消息
+# v2.1.7.1（issue #93 ⑥ / PR-A）：**先改读端** —— 两种格式都能解析，且同一批事件在两种格式下
+# 统计结果逐项相等（冒烟有等价断言）。为什么顺序不能反：先改写端再改读端，面板统计会静默归零 ✗。
+_TS_RE = re.compile(
+    r"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(?:\.(\d{1,3}))?\]\s*"
+    r"\[(\w+)\]\s*"
+    r"(?:\[thread:\s*([^\]\r\n]{1,64})\]\s*)?"
+    r"(.*)$"
+)
 # v2.1.6.1（issue #81 / 现象 4）：「网络已可达」行新增「共等 Xs，末次握手 Ys」，
 # 同时必须继续认老格式「第 N 次尝试，耗时 Xs」（升级前写下的日志照常解析 ✓）。
 _ATTEMPT_RE = re.compile(
@@ -94,8 +103,14 @@ def parse_log_lines(lines):
         epoch = _parse_ts(m.group(1))
         if epoch is None:
             continue
+        _ms_raw = m.group(2)
+        try:
+            _ms = int(_ms_raw) if _ms_raw else None
+        except ValueError:
+            _ms = None
         events.append({"ts": m.group(1), "epoch": epoch,
-                       "level": m.group(2), "text": m.group(3)})
+                       "ms": _ms, "thread": (m.group(4) or None),
+                       "level": m.group(3), "text": m.group(5)})
     return events
 
 def group_cycles(events):
